@@ -109,6 +109,14 @@ h1{margin:0;font-size:1.2rem;font-weight:700;letter-spacing:-.01em}
 .tile .tick[aria-pressed="true"]{background:var(--full);border-color:var(--full);color:#fff}
 .tile.paid{opacity:.62}
 .tile.paid::after{content:"✓";position:absolute;right:8px;bottom:34px;font-size:1.6rem;font-weight:700;opacity:.35;pointer-events:none}
+.tile .pick{display:flex;flex-direction:column;gap:4px}
+.tile .pick .q{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;opacity:.85}
+.tile .pk{font-family:var(--f-body);font-size:.76rem;font-weight:700;padding:6px 6px;border-radius:6px;cursor:pointer;
+  border:1.5px solid color-mix(in srgb, var(--tfg) 55%, transparent);background:color-mix(in srgb, var(--tfg) 12%, transparent);color:var(--tfg);text-align:left;font-variant-numeric:tabular-nums}
+.tile .pk:disabled{opacity:.4;cursor:default}
+.tile .pk.ok{background:var(--full);border-color:var(--full);color:#fff;text-align:center}
+.tile .pkrow{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.tile .pkrow .pk{text-align:center}
 .tile .warn{color:var(--tfg);opacity:.85;font-size:.64rem}
 
 .actions{display:flex;gap:8px}
@@ -318,7 +326,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     $("money").value = state.money||"";
     $("rentAmt").value = state.rent.amt||"";
   }
-  function go(k){ book.cur=k; state=book.months[k]; disarm(); save(); showMonth(); render(); }
+  function go(k){ choosing=null; book.cur=k; state=book.months[k]; disarm(); save(); showMonth(); render(); }
   $("prevM").addEventListener("click", function(){ var ks=keys(), i=ks.indexOf(book.cur); if(i>0) go(ks[i-1]); });
   $("nextM").addEventListener("click", function(){ var ks=keys(), i=ks.indexOf(book.cur); if(i<ks.length-1) go(ks[i+1]); });
 
@@ -326,20 +334,29 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     var wrap = $("cards"); wrap.innerHTML = "";
     state.cards.forEach(function(c){
       var el = document.createElement("div"); el.className="tile card"+(c.paid?" paid":""); el.dataset.id=c.id;
+      var picking = choosing===c.id && !c.paid;
+      var mn = Math.min(num(c.min), num(c.total)||num(c.min)), tt = num(c.total);
       el.innerHTML =
         '<div class="ttop"><input class="name" id="name-'+c.id+'" aria-label="Card name" placeholder="Card name" autocomplete="off">'+
         '<label class="dot" title="Change colour"><input type="color" id="col-'+c.id+'" aria-label="Card colour"></label>'+
         '<button class="del" type="button" aria-label="Remove card">×</button></div>'+
-        (c.paid
+        (picking
+          ? '<div class="pick"><span class="q">How much did you pay?</span>'+
+              '<button class="pk" type="button" data-k="min"'+(mn>0?'':' disabled')+'>Min '+rs(mn)+'</button>'+
+              '<button class="pk" type="button" data-k="full"'+(tt>0?'':' disabled')+'>Full '+rs(tt)+'</button>'+
+              '<div class="tf"><label for="cu-'+c.id+'">Other ₹</label><input id="cu-'+c.id+'" inputmode="decimal" placeholder="0" autocomplete="off"></div>'+
+              '<div class="pkrow"><button class="pk ok" type="button" data-k="custom">Save</button><button class="pk" type="button" data-k="cancel">Cancel</button></div></div>'
+          : c.paid
           ? '<div class="tf"><label for="pa-'+c.id+'">Paid</label><input id="pa-'+c.id+'" inputmode="decimal" placeholder="0" autocomplete="off"></div>'+
             '<div class="tf"><label>Total</label><input value="'+(c.total||"")+'" disabled aria-label="Total due"></div>'
           : '<div class="tf"><label for="min-'+c.id+'">Min</label><input id="min-'+c.id+'" inputmode="decimal" placeholder="0" autocomplete="off"></div>'+
             '<div class="tf"><label for="tot-'+c.id+'">Total</label><input id="tot-'+c.id+'" inputmode="decimal" placeholder="0" autocomplete="off"></div>')+
         '<div class="warn" hidden>Min above total. Using total.</div>'+
-        '<div class="tbot"><span class="chip c-none">—</span>'+
+        '<div class="tbot"'+(picking?' hidden':'')+'><span class="chip c-none">—</span>'+
         '<button class="tick" type="button" aria-pressed="'+(c.paid?"true":"false")+'">'+(c.paid?"✓ Paid":"Paid")+'</button></div>';
       el.querySelector("#name-"+c.id).value = c.name||"";
-      if(c.paid){ el.querySelector("#pa-"+c.id).value = c.paidAmt||""; }
+      if(picking){}
+      else if(c.paid){ el.querySelector("#pa-"+c.id).value = c.paidAmt||""; }
       else { el.querySelector("#min-"+c.id).value = c.min||""; el.querySelector("#tot-"+c.id).value = c.total||""; }
       paint(el,c);
       wrap.appendChild(el);
@@ -369,10 +386,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
       var r = p.res[el.dataset.id], chip = el.querySelector(".chip");
       el.querySelector(".warn").hidden = !r.swapped;
       var map = {full:["c-full","Full "+rs(r.pay)], min:["c-min","Min "+rs(r.pay)], short:["c-short","Can't pay"],
-                 none:["c-none","—"], wait:["c-none","Enter money"], paid:["c-paid","Paid "+rs(r.pay)]};
+                 none:["c-none","—"], wait:["c-none","Enter money"], paid:["c-paid",paidLabel(el.dataset.id, r.pay)]};
       var v = map[r.status]; chip.className = "chip " + v[0]; chip.textContent = v[1];
     });
   }
+
+  function paidLabel(id, pay){
+    var c = state.cards.find(function(x){return String(x.id)===String(id);}); if(!c) return "Paid "+rs(pay);
+    var t = num(c.total), m = Math.min(num(c.min), t||num(c.min));
+    var k = (t>0 && Math.abs(pay-t)<0.005) ? "full" : (m>0 && Math.abs(pay-m)<0.005) ? "min" : "";
+    return "Paid " + (k? k+" " : "") + rs(pay);
+  }
+  var choosing = null;
 
   function touched(){ if(state.example){ state.example=false; } save(); update(); }
 
@@ -398,17 +423,39 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     if(t){
       var c = cardOf(t); if(!c) return;
       if(!c.paid){
-        // Lock in what the plan says now. Edit the paid amount if you paid something else.
-        var r = plan().res[c.id];
-        var amt = r && r.pay>0 ? r.pay : (num(c.total) || num(c.min));
-        c.paid = true; c.paidAmt = amt ? String(Math.round(amt*100)/100) : "";
-      } else { c.paid = false; }
+        // Ask: minimum, full, or another amount.
+        choosing = c.id; render();
+        var first = document.querySelector('.card[data-id="'+c.id+'"] .pk:not(:disabled)'); if(first) first.focus();
+        return;
+      }
+      c.paid = false; choosing = null;
+      state.example=false; save(); render(); return;
+    }
+    var k = e.target.closest(".pk");
+    if(k){
+      var cc = cardOf(k); if(!cc) return;
+      var kind = k.dataset.k, amt = 0;
+      var t = num(cc.total), m = Math.min(num(cc.min), t||num(cc.min));
+      if(kind==="cancel"){ choosing=null; render(); return; }
+      if(kind==="min") amt = m;
+      else if(kind==="full") amt = t;
+      else {
+        var inp = document.getElementById("cu-"+cc.id); amt = num(inp && inp.value);
+        if(!amt){ if(inp){ inp.focus(); inp.placeholder="Enter amount"; } return; }
+      }
+      cc.paid = true; cc.paidAmt = String(Math.round(amt*100)/100); choosing = null;
       state.example=false; save(); render(); return;
     }
     var d = e.target.closest(".del"); if(!d) return;
     var id = d.closest(".card").dataset.id;
     state.cards = state.cards.filter(function(x){return String(x.id)!==id;});
     state.example=false; save(); render();
+  });
+
+  $("cards").addEventListener("keydown", function(e){
+    if(e.key==="Enter" && e.target.id && e.target.id.indexOf("cu-")===0){
+      var b = e.target.closest(".pick").querySelector('[data-k="custom"]'); if(b) b.click();
+    }
   });
 
   $("add").addEventListener("click", function(){
