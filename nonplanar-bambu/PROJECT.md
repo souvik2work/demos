@@ -1,6 +1,6 @@
 # Non-planar add-on for Bambu Studio
 
-Status: PLANNING. No code yet. Waiting for go-ahead.
+Status: V01 built. Passed simulation. NOT yet printed on a real A1.
 
 ## Goal
 - Smooth curved top surfaces. No stair steps.
@@ -8,7 +8,8 @@ Status: PLANNING. No code yet. Waiting for go-ahead.
 
 ## Findings (2026-12-25)
 - No Bambu Studio plugin API found. It has a post-processing script field (Process > Others).
-- A forum user reports the script runs only on G-code export, not on direct send. Must test.
+- Direct send works by design: source code (2.3.1 to 2.9.2) runs the script right after slicing, on the same file that Print sends. An older forum post says export only. Not yet tried in the real app.
+- Since 2.6 the preview is re-read after the script.
 - OrcaSlicer 2.5 (pre-release) has Python plugins. API may still change.
 - Prior work: TenTech scripts, SmoothBambu, PancakeSlicer, Curvislicer.
 
@@ -19,26 +20,44 @@ Status: PLANNING. No code yet. Waiting for go-ahead.
 | B. OrcaSlicer plugin | No, Orca only | Medium | Later, reuse A's core |
 | C. Fork Bambu Studio | Yes, own build | High | Hard to maintain |
 
-## Proposed V01 (option A)
-1. Read exported .gcode.3mf or .gcode, plus the model STL
-2. Find shallow top surfaces
-3. Bend top-surface paths in Z to follow the model
-4. Adjust extrusion for changed layer gap
-5. Check nozzle clearance; refuse unsafe paths
-6. Write new file and a before/after preview
-7. Keep original file untouched
+## Decisions
+- Printer: Bambu Lab A1, 0.4 mm nozzle
+- Modes: ironing, curved, or both. Picked in a small window on each slice.
+- Direct print from Bambu Studio
+- Option A, Python script
+
+## How V01 works
+1. Reads G-code from Bambu Studio. No STL needed.
+2. Rebuilds smooth surface from outer walls of each layer
+3. Keeps slopes up to 12 degrees where the head clears the part
+4. Curved: cuts normal top skin, prints curved layers in its place
+5. Ironing: fills steps, irons along the curve
+6. Stops with an error on unsupported files
+
+## Test results (simulation)
+Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in the test machine.
+
+| Check | Result |
+|---|---|
+| Dome, dome on plinth, ridge, bowl, 120 mm dome | Pass |
+| Flat box | Left alone, correct |
+| Tall tower beside dome | Left alone, correct |
+| Curved top against true dome shape | 95% of points within 0.03 mm at 12 degrees, 0.04 mm at 20 |
+| Nozzle edge pressing into print | Up to 0.31 mm (limit set 0.35) |
+| Head hitting print, or travel hitting print | None |
+| Plastic amount, curved | Within 1.5% |
 
 ## Risks
 - Nozzle or head hits the print
 - Wrong flow where layer gap changes
 - Printer firmware may refuse edited files
-- Clearance numbers must be measured on the real printer
+- Default head clearance (3.5 mm) is a guess from Bambu's 4.76 mm nozzle height. Must be measured.
 
-## Open questions
-- Printer model and nozzle size?
-- Real non-planar surfaces, or non-planar ironing only?
-- SD card / re-opened file OK, or direct send needed?
-- Own repo, or stay in demos?
+## To do
+- [ ] User: measure head clearance
+- [ ] User: print test dome, ironing first, then curved
+- [ ] User: confirm Print plate sends the changed file
+- [ ] V02 ideas: multi-colour, print time in preview, OrcaSlicer plugin
 
 ## Sources
 - https://forum.bambulab.com/t/post-processing-scripts/25517
@@ -50,3 +69,4 @@ Status: PLANNING. No code yet. Waiting for go-ahead.
 | Version | Date | Change |
 |---|---|---|
 | V00 | 2026-12-25 | Plan started |
+| V01 | 2026-12-25 | Script, window, checker, guide, test dome |
