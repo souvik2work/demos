@@ -1,6 +1,6 @@
 # Non-planar add-on for Bambu Studio
 
-Status: V01 built. Passed simulation. NOT yet printed on a real A1.
+Status: V01.1 built. Passed simulation. NOT yet printed on a real A1.
 
 ## Goal
 - Smooth curved top surfaces. No stair steps.
@@ -70,3 +70,4 @@ Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in th
 |---|---|---|
 | V00 | 2026-12-25 | Plan started |
 | V01 | 2026-12-25 | Script, window, checker, guide, test dome |
+| V01.1 | 2026-12-27 | Windows fix: setup makes C:\nonplanar\nonplanar.bat. Cause: "script does not exist" error in Bambu Studio |

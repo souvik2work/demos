@@ -1,4 +1,4 @@
-# Non-planar for Bambu Studio (V01)
+# Non-planar for Bambu Studio (V01.1)
 
 For Bambu Lab A1, 0.4 mm nozzle. Smooths shallow curved tops.
 
@@ -16,7 +16,7 @@ For Bambu Lab A1, 0.4 mm nozzle. Smooths shallow curved tops.
 | Windows | `python -m pip install numpy scipy contourpy pillow` then `python nonplanar.py --setup` |
 | Mac / Linux | `python3 -m pip install numpy scipy contourpy pillow` then `python3 nonplanar.py --setup` |
 
-4. Setup prints one line. Paste it in Bambu Studio: Process > Others > Post-processing scripts. (Turn on Advanced to see it.)
+4. Setup prints one line. On Windows it is `C:\nonplanar\nonplanar.bat`. Clear the box, then paste that line in Bambu Studio: Process > Others > Post-processing scripts. (Turn on Advanced to see it.)
 5. Set Top shell layers to 6 or more. Save the process preset.
 
 ## Use, with direct print
@@ -39,6 +39,9 @@ If the preview looks unchanged, read `.nonplanar-bambu/last-run.txt` in your use
 2. Print `test-dome.stl` in PLA, ironing mode.
 3. Stay at the printer for the last part. Be ready to stop.
 4. Good? Then try curved mode.
+
+## Error: "The configured post-processing script does not exist"
+Bambu Studio cannot find the first path in the box. Run setup again on this computer. Then the box must hold only the line it prints, on one line.
 
 ## Limits
 - One colour, print sequence "By layer", no vase mode

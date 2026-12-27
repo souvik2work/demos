@@ -16,7 +16,7 @@ The surface is rebuilt from the outer walls in the G-code. No STL is needed.
 import argparse, hashlib, json, math, os, re, shutil, sys, time, zipfile
 from pathlib import Path
 
-VERSION = "V01"
+VERSION = "V01.1"
 MARK = "; NONPLANAR_" + VERSION
 HOME = Path.home() / ".nonplanar-bambu"
 
@@ -805,6 +805,36 @@ def ask(opt):
     return result
 
 
+def windows_setup(folder="C:\\nonplanar"):
+    """Copy the tool to a short path and make a .bat that starts it.
+
+    Bambu Studio on Windows needs a full path to a real file. A plain "python",
+    or Python from the Microsoft Store, can fail that check. A .bat passes it.
+    """
+    folder = Path(folder)
+    try:
+        folder.mkdir(exist_ok=True)
+        script, bat = folder / "nonplanar.py", folder / "nonplanar.bat"
+        if Path(__file__).resolve() != script.resolve():
+            shutil.copyfile(__file__, script)
+        bat.write_bytes(("@echo off\r\nchcp 65001 >nul\r\n"
+                         f'"{sys.executable}" "{script}" %*\r\n').encode("utf-8"))
+    except OSError as e:
+        raise Refuse(f"Cannot write to {folder}: {e}")
+    return str(bat)
+
+
+def setup():
+    import_libs()
+    print("Python packages: OK\n")
+    line = windows_setup() if os.name == "nt" else \
+        f'"{sys.executable}" "{Path(__file__).resolve()}"'
+    print("Paste this one line in Bambu Studio > Process > Others > Post-processing scripts.")
+    print("Delete anything already in that box first.\n")
+    print("    " + line + "\n")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Non-planar post-processor for Bambu Studio (A1, 0.4)")
     ap.add_argument("file", nargs="?", help=".gcode or .gcode.3mf, changed in place")
@@ -816,11 +846,11 @@ def main(argv=None):
             ap.add_argument("--" + k.replace("_", "-"), type=type(v))
     a = ap.parse_args(argv)
     if a.setup:
-        print("Paste this in Bambu Studio > Process > Others > Post-processing scripts:\n")
-        print(f'"{sys.executable}" "{Path(__file__).resolve()}"')
-        import_libs()
-        print("\nPython packages: OK")
-        return 0
+        try:
+            return setup()
+        except Refuse as e:
+            print("Setup stopped: " + str(e), file=sys.stderr)
+            return 1
     if not a.file:
         ap.error("file is missing")
     HOME.mkdir(exist_ok=True)
