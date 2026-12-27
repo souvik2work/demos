@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bhondu font tester</title>
+<meta name="claude:search" content="Type tester and specimen for Bhondu, a chunky cartoon 3D display font. Type any words, pick a colour style, switch the outline, shadow, edge and solid layers on or off, add comic dots, and save a PNG. Bold full-width colour stage with a character map below.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:BSolid;src:url(fonts/Bhondu-Solid.woff2)}
+@font-face{font-family:BEdge;src:url(fonts/Bhondu-Edge.woff2)}
+@font-face{font-family:BShadow;src:url(fonts/Bhondu-Shadow.woff2)}
+@font-face{font-family:BOutline;src:url(fonts/Bhondu-Outline.woff2)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17130f);--ink:light-dark(#1b1613,#fff6e6);--line:light-dark(#1b161333,#fff6e640)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+#stage{background:var(--b);height:clamp(280px,56vh,600px);display:grid;place-content:center;overflow:hidden}
+#stage>span{grid-area:1/1;white-space:pre;text-align:center;line-height:1.06}
+section{max-width:1240px;margin:auto;padding:28px max(16px,4vw)}
+.row{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-bottom:20px}
+h1,h2{font:400 clamp(32px,5vw,48px)/1.05 BSolid,sans-serif;margin:0 0 16px}
+textarea{width:100%;height:84px;font:inherit;font-size:18px;padding:12px;border:2px solid var(--ink);border-radius:10px;background:none;color:inherit;resize:vertical}
+label{display:flex;align-items:center;gap:8px;min-height:44px}
+label.t{display:block;margin-bottom:16px}
+input[type=color]{width:44px;height:44px;padding:0;border:2px solid var(--ink);border-radius:10px;background:none;cursor:pointer}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink)}
+button{font:600 16px Rubik,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--ink);background:none;color:inherit;cursor:pointer}
+button.p{font:400 24px/1 BSolid;border-color:transparent;padding:4px 18px}
+button.p[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:3px}
+#png{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid #0a84ff;outline-offset:3px}
+#map{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));border:solid var(--line);border-width:1px 0 0 1px}
+#map button{border:solid var(--line);border-width:0 1px 1px 0;border-radius:0;height:76px;padding:0;font:400 40px/1 BSolid}
+#map button:hover{background:#ffb805;color:#1b1613}
+</style></head><body>
+<div id="stage" role="img"></div>
+<section>
+<h1>Bhondu font tester</h1>
+<label class="t">Your words<textarea id="txt" maxlength="120" spellcheck="false">Just
+Forever</textarea></label>
+<div class="row" id="presets"></div>
+<div class="row" id="layers"></div>
+<div class="row"><label><input type="checkbox" id="dots">Comic dots on shadow</label>
+<label><input type="checkbox" id="clear">Clear background in PNG</label>
+<button id="png">Save PNG</button><span id="msg" role="status"></span></div>
+</section>
+<section><h2>All characters</h2><p>Capital keys give the steady set. Small keys give the bouncy set. Tap one to add it.</p><div id="map"></div></section>
+<script>{
+const $=i=>document.getElementById(i), N=['Outline','Shadow','Edge','Solid'];
+const PRE=[
+ {n:'Mustard',b:'#fef3dc',c:['#3a0508','#a5161c','#a5161c','#ffb805'],on:[0,1,1,1],t:'Just\nForever'},
+ {n:'Comic',b:'#ffffff',c:['#232323','#e8413a','#232323','#45bcc2'],on:[1,1,1,1],d:1,t:'stay\nEPIC'},
+ {n:'Bubblegum',b:'#ee2559',c:['#7d0029','#b8003f','#c3c8cc','#ffffff'],on:[0,1,1,1],t:'peek\na boo'},
+ {n:'Mango',b:'#ff7a1a',c:['#4a1503','#c22f0c','#7a1d05','#fff0c2'],on:[0,1,1,1],t:'Aam\n₹499!'},
+ {n:'Plain',b:'#ffd21f',c:['#000000','#000000','#000000','#161310'],on:[0,0,0,1],t:'Hello\nHello'}];
+let s={i:0,b:PRE[0].b,c:[...PRE[0].c],on:[...PRE[0].on],d:0};
+$('presets').innerHTML=PRE.map((p,i)=>`<button class="p" id="p${i}" style="background:${p.b};color:${i<2?p.c[1]:p.c[3]}">${p.n}</button>`).join('');
+$('layers').innerHTML=`<label><input type="color" id="cb">Background</label>`+N.map((n,i)=>`<label><input type="color" id="c${i}" aria-label="${n} colour"><input type="checkbox" id="o${i}">${n}</label>`).join('');
+const spans=N.map(n=>{const e=document.createElement('span');e.style.fontFamily='B'+n;e.ariaHidden=true;$('stage').append(e);return e});
+const text=()=>$('txt').value||' ';
+const DOT=.032;
+function mix(h){return '#'+[1,3,5].map(i=>Math.round(parseInt(h.substr(i,2),16)*.42).toString(16).padStart(2,'0')).join('')}
+function fit(){const st=$('stage'),e=spans[3];e.style.fontSize='100px';const w=e.scrollWidth||1,h=e.scrollHeight||1;
+ const z=Math.min(st.clientWidth*.9/w,st.clientHeight*.84/h)*100;
+ spans.forEach((x,i)=>{x.style.fontSize=z+'px';const d=s.d&&i===1,g=z*DOT;
+  Object.assign(x.style,{color:d?'transparent':s.c[i],backgroundImage:d?`radial-gradient(circle,${mix(s.c[1])} 27%,transparent 32%),linear-gradient(${s.c[1]},${s.c[1]})`:'none',backgroundSize:d?`${g}px ${g}px,auto`:'',backgroundClip:d?'text':'',webkitBackgroundClip:d?'text':'',padding:'.25em',margin:'-.25em'})})}
+function draw(){const t=text();$('stage').style.setProperty('--b',s.b);$('stage').ariaLabel=t;
+ spans.forEach((e,i)=>{e.textContent=t;e.style.visibility=s.on[i]?'':'hidden'});
+ $('cb').value=s.b;N.forEach((_,i)=>{$('c'+i).value=s.c[i];$('o'+i).checked=!!s.on[i]});$('dots').checked=!!s.d;
+ PRE.forEach((_,i)=>$('p'+i).ariaPressed=String(i===s.i));fit()}
+let own=false;
+PRE.forEach((p,i)=>$('p'+i).onclick=()=>{s={i,b:p.b,c:[...p.c],on:[...p.on],d:p.d||0};if(!own)$('txt').value=p.t;draw()});
+$('txt').oninput=()=>{own=true;draw()};
+$('cb').oninput=e=>{s.b=e.target.value;s.i=-1;draw()};
+N.forEach((_,i)=>{$('c'+i).oninput=e=>{s.c[i]=e.target.value;s.i=-1;draw()};$('o'+i).onchange=e=>{s.on[i]=+e.target.checked;s.i=-1;draw()}});
+$('dots').onchange=e=>{s.d=+e.target.checked;draw()};
+const chars=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;…·•!?&@#%*+=×/()[]-–—_\'"‘’“”₹$€£'];
+for(const c of chars){const b=document.createElement('button');b.textContent=c;b.ariaLabel='Add '+c;b.onclick=()=>{own=true;$('txt').value+=c;draw()};$('map').append(b)}
+function picture(){const L=text().split('\n'),z=400,k=document.createElement('canvas'),x=k.getContext('2d');x.font=z+'px BSolid';
+ k.width=Math.min(8000,Math.ceil(Math.max(...L.map(l=>x.measureText(l).width))+z*.7));k.height=Math.ceil(z*1.06*L.length+z*.5);
+ if(!$('clear').checked){x.fillStyle=s.b;x.fillRect(0,0,k.width,k.height)}
+ x.textAlign='center';
+ N.forEach((n,i)=>{if(!s.on[i])return;x.font=z+'px B'+n;x.fillStyle=s.c[i];
+  if(s.d&&i===1){const g=Math.round(z*DOT),q=document.createElement('canvas');q.width=q.height=g;const y=q.getContext('2d');y.fillStyle=s.c[1];y.fillRect(0,0,g,g);y.fillStyle=mix(s.c[1]);y.beginPath();y.arc(g/2,g/2,g*.21,0,7);y.fill();x.fillStyle=x.createPattern(q,'repeat')}
+  L.forEach((l,j)=>x.fillText(l,k.width/2,z*(1.06*(j+1)+.02)))});return k}
+self.picture=picture;
+const framed=self.parent!==self;let dl=null;
+if(self.claude?.use)claude.use('downloads').then(d=>dl=d).catch(()=>{});
+$('png').onclick=()=>picture().toBlob(async b=>{const f='bhondu.png';
+ try{if(dl){await dl.save({filename:f,data:b});$('msg').textContent='Saved.'}
+  else if(framed)$('msg').textContent='Saving is not available in this view.';
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f;a.click();$('msg').textContent='Saved.'}}
+ catch{$('msg').textContent='Not saved.'}});
+const h=self.claude?.hot;
+const boot=d=>{if(d?.s){s=d.s;own=d.own;$('txt').value=d.t}draw()};
+h?.snapshot?.(()=>({s,own,t:$('txt').value}));
+h?.ready?h.ready(boot):boot(h?.data);
+Promise.all(N.map(n=>document.fonts.load('40px B'+n))).then(fit);
+const ro=new ResizeObserver(fit);ro.observe($('stage'));
+}</script></body></html>
