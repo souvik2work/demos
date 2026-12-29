@@ -61,7 +61,7 @@ def main():
     # Replay. Dig = how far nozzle/head would push into plastic already there.
     dig = {"extrude": 0.0, "travel": 0.0, "cone": 0.0, "head": 0.0}
     ex_pts = []
-    zero_e = 0
+    highest = 0.0                        # top of everything printed so far
     for pts, e, layer, part, feat, width, h in new:
         for a, b in zip(pts[:-1], pts[1:]):
             L = math.dist(a[:2], b[:2]); n = max(1, int(L / C))
@@ -80,8 +80,9 @@ def main():
                     key = "travel" if e <= 0 and L > 2 else "extrude"
                     dig[key] = max(dig[key], over[tp].max())
                     dig["cone"] = max(dig["cone"], over[~tp].max())
-                dig["head"] = max(dig["head"], M.max() - Z.min() - HEAD)
+                dig["head"] = max(dig["head"], highest - Z.min() - HEAD)
             if e > 0 and L > 0:
+                if inn.any(): highest = max(highest, Z[inn].max())
                 r = max(1, int(width / 2 / C))
                 if part == "extra" and feat != "Ironing": ex_pts.append((b, layer))
                 for dy in range(-r, r + 1):
