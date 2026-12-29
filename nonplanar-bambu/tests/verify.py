@@ -8,7 +8,8 @@ import math, re, sys
 import numpy as np
 
 C = 0.1
-TIP, CONE, HEAD = 0.5, 0.7, 3.5
+import os
+TIP, CONE, HEAD = 0.5, 0.7, float(os.environ.get("HEAD_GAP", 3.5))
 
 
 def moves(path):

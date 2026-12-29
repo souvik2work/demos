@@ -1,6 +1,6 @@
 # Non-planar add-on for Bambu Studio
 
-Status: V01.2 built. Passed simulation. NOT yet printed on a real A1.
+Status: V01.3 built. Passed simulation. NOT yet printed on a real A1.
 
 ## Goal
 - Smooth curved top surfaces. No stair steps.
@@ -29,7 +29,7 @@ Status: V01.2 built. Passed simulation. NOT yet printed on a real A1.
 ## How V01 works
 1. Reads G-code from Bambu Studio. No STL needed.
 2. Rebuilds smooth surface from outer walls of each layer
-3. Keeps slopes up to 12 degrees where the head clears the part
+3. Keeps slopes up to 12 degrees (max 25) where the head clears the part
 4. Curved: cuts normal top skin, prints curved layers in its place
 5. Ironing: fills steps, irons along the curve
 6. Stops with an error on unsupported files
@@ -59,6 +59,7 @@ Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in th
 - [ ] User: measure head clearance
 - [ ] User: print test dome, ironing first, then curved
 - [ ] User: confirm Print plate sends the changed file
+- [ ] V02 idea, needs go-ahead: print curved bands during the print, not only at the end. Gets past the head gap limit on tall curves
 - [ ] V02 ideas: multi-colour, print time in preview, OrcaSlicer plugin
 
 ## Sources
@@ -74,3 +75,4 @@ Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in th
 | V01 | 2026-12-25 | Script, window, checker, guide, test dome |
 | V01.1 | 2026-12-27 | Windows fix: setup makes C:\nonplanar\nonplanar.bat. Cause: "script does not exist" error in Bambu Studio |
 | V01.2 | 2026-12-29 | Live preview for each choice (from above + cut through layers). Fixed pinholes in curved and ironed areas |
+| V01.3 | 2026-12-29 | Angle to 25, layers to 10, head gap in window. Removed false cone limit. Preview in true proportions, shows why areas are left out |

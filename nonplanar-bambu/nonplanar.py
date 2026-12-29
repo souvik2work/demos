@@ -17,7 +17,7 @@ import argparse, base64, gc, hashlib, io, json, math, os, queue, re, shutil, sys
 import time, zipfile
 from pathlib import Path
 
-VERSION = "V01.2"
+VERSION = "V01.3"
 MARK = "; NONPLANAR_" + VERSION
 HOME = Path.home() / ".nonplanar-bambu"
 
@@ -37,6 +37,12 @@ DEFAULTS = dict(
     min_area=15.0,        # mm2, smaller patches are ignored
     flat_width=8.0,       # mm, wider steps count as truly flat
 )
+
+# Highest values the window accepts.
+# Angle: at 30 deg the nozzle edge dug in more than 0.35 mm in simulation.
+# Head gap: just under nozzle_height (4.76) in Bambu's own A1 profile.
+MAX = dict(max_angle=25.0, skins=10, head_clear=4.7)
+MIN = dict(max_angle=3.0, skins=1, head_clear=1.0)
 
 MODEL = {"Inner wall", "Outer wall", "Overhang wall", "Sparse infill", "Top surface",
          "Bottom surface", "Internal solid infill", "Floating vertical shell",
@@ -399,9 +405,14 @@ def head_height(grid, M, opt):
     hc, tip, cone = opt["head_clear"], opt["tip_radius"], opt["cone_clear"]
     knee = tip + hc / cone
 
-    def slope(r):
-        return np.minimum(np.maximum(r - tip, 0) * cone, hc)
-    return (np.maximum(run(grid.c, 0, 2.0, slope), run(0.4, 2.0, knee, slope)),
+    # A cone is the flat tip widened again and again by a small cone. Each pass adds
+    # 3 cells. Paths made of short steps are up to 3% too long, hence 0.97.
+    out = tip_height(grid, M, opt)
+    d = disc(3)
+    for _ in range(math.ceil((knee - tip) / (3 * grid.c))):
+        out = ndi.grey_dilation(out, footprint=d <= 3, mode="nearest",
+                                structure=-d * grid.c * cone * 0.97)
+    return (out,
             run(2.0, knee, opt["head_radius"], lambda r: np.full(r.shape, hc)))
 
 
@@ -676,12 +687,13 @@ def process(lines, opt, log, prep=None, info=None):
     cone, head = head_height(grid, S.M, opt)
     Hz = np.nan_to_num(S.H, nan=-1)
     # Steps next to the nozzle tip are soft and only this high. Real walls are higher.
-    touch = lh / 2 + opt["tip_radius"] * math.tan(math.radians(opt["max_angle"])) + 0.1
+    touch = lh / 2 + opt["tip_radius"] * np.where(shallow, S.tan, 0) + 0.1
     patch = clean(grid, shallow & (Hz + touch >= cone) & (Hz - depth >= head),
                   opt["min_area"])
     c2 = grid.c ** 2
     log(f"Shallow curved top: {shallow.sum() * c2:.0f} mm2. "
         f"Safe for the head: {patch.sum() * c2:.0f} mm2.")
+    info.update(low=shallow & ~patch, steep=S.ok & ~shallow, c2=c2)
     if not patch.any():
         log("Nothing to do. File left alone.")
         return None
@@ -706,6 +718,9 @@ def process(lines, opt, log, prep=None, info=None):
             if share <= 0.03:
                 break
             skins -= 1
+        if skins < int(opt["skins"]):
+            # Fewer layers reach less deep, so the head may clear a bigger area.
+            return process(lines, dict(opt, skins=skins), log, (P, grid, S), info)
 
     # Safe travel height over everything, including the new skin.
     Mfin = np.where(patch, np.maximum(S.M, np.nan_to_num(S.H) + lh), S.M)
@@ -720,7 +735,10 @@ def process(lines, opt, log, prep=None, info=None):
             zmap = Hfill - (j - 1) * lh
             # Near plastic that was not cut, ride a little higher.
             wall = np.where(reg, 0.0, np.where(patch, R, S.M))
-            zmap = grow(grid, np.maximum(zmap, cone_height(grid, wall, opt) - 0.15), reg)
+            zmap = np.maximum(zmap, cone_height(grid, wall, opt) - 0.15)
+            # On steep spots the uphill side of the tip must not dig in too far.
+            own = np.where(reg, zmap, 0.0)
+            zmap = grow(grid, np.maximum(zmap, tip_height(grid, own, opt) - 0.2), reg)
             gap = np.where(nj == j, base - R, lh)
             gap = grow(grid, np.clip(gap, 0.05, 1.75 * lh), reg)
             wr.add(f"; nonplanar skin {skins - j + 1}/{skins}")
@@ -822,7 +840,9 @@ class Planner:
     @staticmethod
     def key(opt):
         m = opt["mode"]
-        return (m, 0 if m == "off" else opt["max_angle"],
+        if m == "off":
+            return (m,)
+        return (m, opt["max_angle"], opt["head_clear"],
                 opt["skins"] if m in ("curved", "both") else 0)
 
     def load(self, opt):
@@ -877,6 +897,7 @@ class Planner:
 
 COLORS = {NORMAL: ("#b9c0c7", "#838c95"), CURVED: ("#4c8bf5", "#1f5fc4"),
           IRONED: ("#d9480f", "#d9480f")}
+LOW, STEEP = "#c2255c", "#f2c037"                # why a curved area is left out
 TOP_SIZE, SIDE_SIZE = (640, 300), (640, 250)
 MARGIN = 38                                      # left of the side view, for heights
 
@@ -899,25 +920,26 @@ def segments(P, info):
 
 
 class View:
-    """Where the part is cut, and how much of it is shown."""
+    """Where the part is cut, and how much of it is shown. Never stretched."""
 
     def __init__(self, prep, max_angle):
         P, g, S = prep
-        self.grid, self.T = g, S.T
+        self.grid, self.T, self.M = g, S.T, S.M
         W, H = TOP_SIZE
-        self.scale = min(W / (g.w * g.c), H / (g.h * g.c))          # px per mm, top view
-        self.left = (W - g.w * g.c * self.scale) / 2
-        self.under = (H - g.h * g.c * self.scale) / 2
+        self.wide, self.deep = g.w * g.c, g.h * g.c
+        self.scale = min(W / self.wide, H / self.deep)              # px per mm, top view
+        self.left = (W - self.wide * self.scale) / 2
+        self.under = (H - self.deep * self.scale) / 2
+        self.ztop = float(max(P.ztop[-1], S.M.max()))
         good = S.ok & (S.tan <= math.tan(math.radians(max_angle)))
-        self.ztop = float(P.ztop[-1])
-        if good.any():
-            row = int(good.sum(1).argmax())
-            self.y = g.y0 + (row + 0.5) * g.c
-            self.zlow = float(np.nanpercentile(S.H[good], 2)) - 1.2
-        else:
-            self.y, self.zlow = g.y0 + g.h * g.c / 2, self.ztop - 3
-        self.zlow = max(0.0, min(self.zlow, self.ztop - 2))
-        self.x, self.zoom = g.x0 + g.w * g.c / 2, 1.0
+        row = int(good.sum(1).argmax()) if good.any() else g.h // 2
+        self.x, self.y = g.x0 + self.wide / 2, g.y0 + (row + 0.5) * g.c
+        self.zoom = 1.0
+        self.focus()
+
+    def focus(self):
+        """Look at the surface at the chosen spot."""
+        self.z = float(self.grid.sample(self.M, [self.x], [self.y], 0)[0])
 
     def to_px(self, x, y):
         g = self.grid
@@ -925,29 +947,49 @@ class View:
                 TOP_SIZE[1] - self.under - (y - g.y0) * self.scale)
 
     def move_to(self, px, py):
+        """Click in the top view."""
         g = self.grid
         x = g.x0 + (px - self.left) / self.scale
         y = g.y0 + (TOP_SIZE[1] - self.under - py) / self.scale
-        self.x = min(max(x, g.x0), g.x0 + g.w * g.c)
-        self.y = min(max(y, g.y0), g.y0 + g.h * g.c)
+        self.x = min(max(x, g.x0), g.x0 + self.wide)
+        self.y = min(max(y, g.y0), g.y0 + self.deep)
+        self.focus()
 
-    def span(self):
-        """Range of x in the side view."""
+    def side(self):
+        """Side view: left x, lowest z, px per mm (the same both ways)."""
+        W, H = SIDE_SIZE[0] - MARGIN, SIDE_SIZE[1]
+        tall = self.ztop + 1.0                                      # a little air
+        scale = min(W / self.wide, H / tall) * self.zoom
+
+        def start(size, room, centre, first):
+            if size <= room:                                        # all fits: centre it
+                return first - (room - size) / 2
+            return min(max(centre - room / 2, first), first + size - room)
+        return (start(self.wide, W / scale, self.x, self.grid.x0),
+                start(tall, H / scale, self.z, -0.5), scale)
+
+    def side_move(self, px, py):
+        """Click in the side view."""
+        x, z, scale = self.side()
         g = self.grid
-        full = g.w * g.c
-        w = full / self.zoom
-        lo = min(max(self.x - w / 2, g.x0), g.x0 + full - w)
-        return lo, lo + w
+        self.x = min(max(x + (px - MARGIN) / scale, g.x0), g.x0 + self.wide)
+        self.z = z + (SIDE_SIZE[1] - py) / scale
 
 
-def top_image(view, seg):
+def top_image(view, seg, info):
     """From above. Grey shades are layers, colour is the changed area."""
     q, g = 2, view.grid
     im = Image.new("RGB", (TOP_SIZE[0] * q, TOP_SIZE[1] * q), "white")
     t = view.T[::-1]
     shade = np.where(t < 0, 255, 150 + 70 * t / max(1, t.max()) + 18 * (t % 2)).astype(np.uint8)
     size = [max(1, round(n * g.c * view.scale * q)) for n in (g.w, g.h)]
-    im.paste(Image.fromarray(shade).resize(size, Image.BILINEAR).convert("RGB"),
+    rgb = np.repeat(shade[..., None], 3, 2)
+    for name, color in (("low", LOW), ("steep", STEEP)):
+        if name in info:
+            spot = info[name][::-1]
+            tint = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)])
+            rgb[spot] = (0.35 * rgb[spot] + 0.65 * tint).astype(np.uint8)
+    im.paste(Image.fromarray(rgb).resize(size, Image.BILINEAR),
              (round(view.left * q), round(view.under * q)))
     d = ImageDraw.Draw(im)
     for kind in (CURVED, IRONED):
@@ -958,7 +1000,8 @@ def top_image(view, seg):
         b = np.stack(view.to_px(s[:, 3], s[:, 4]), 1) * q
         for (x0, y0), (x1, y1) in zip(a.tolist(), b.tolist()):
             d.line((x0, y0, x1, y1), fill=COLORS[kind][0], width=1)
-    lo, hi = view.span()
+    lo, _, scale = view.side()
+    hi = lo + (SIDE_SIZE[0] - MARGIN) / scale
     x0, y = view.to_px(lo, view.y)
     x1, _ = view.to_px(hi, view.y)
     d.line((0, y * q, im.width, y * q), fill="#444444", width=1)
@@ -967,22 +1010,22 @@ def top_image(view, seg):
 
 
 def side_image(view, seg):
-    """Cut through the part along the black line. Height is stretched."""
+    """Cut through the part along the black line, in true proportions."""
     q = 2
     W, H = SIDE_SIZE[0] * q, SIDE_SIZE[1] * q
     im = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(im)
-    lo, hi = view.span()
-    m = MARGIN * q
-    zhi = view.ztop + 0.4
-    sx, sz = (W - m) / (hi - lo), H / (zhi - view.zlow)
+    lo, zlow, scale = view.side()
+    m, scale = MARGIN * q, scale * q
+    hi, zhi = lo + (W - m) / scale, zlow + H / scale
 
     def px(x, z):
-        return m + (x - lo) * sx, H - (z - view.zlow) * sz
+        return m + (x - lo) * scale, H - (z - zlow) * scale
+    d.line((m, px(0, 0)[1], W, px(0, 0)[1]), fill="#444444", width=1)       # the plate
     x0, y0, z0, x1, y1, z1, w, h, kind = seg.T
     near = (np.minimum(y0, y1) - w / 2 < view.y) & (np.maximum(y0, y1) + w / 2 > view.y) & \
         (np.maximum(x0, x1) + w > lo) & (np.minimum(x0, x1) - w < hi) & \
-        (np.maximum(z0, z1) > view.zlow)
+        (np.maximum(z0, z1) > zlow) & (np.minimum(z0, z1) - h < zhi)
     x0, y0, z0, x1, y1, z1, w, h, kind = seg[near].T
     dx, dy = x1 - x0, y1 - y0
     length = np.maximum(np.hypot(dx, dy), 1e-9)
@@ -996,6 +1039,7 @@ def side_image(view, seg):
         u = np.where(np.abs(dx) < 1e-6, t, (x - x0) / np.where(np.abs(dx) < 1e-6, 1, dx))
         return z0 + (z1 - z0) * np.clip(u, 0, 1)
     za, zb = height(a), height(b)
+    edges = scale * 0.2 > 7                       # outlines only when there is room
     order = np.argsort(kind * 1000 + np.maximum(za, zb), kind="stable")
     for i in order:
         if b[i] <= a[i]:
@@ -1004,13 +1048,14 @@ def side_image(view, seg):
         fill, edge = COLORS[k]
         p, r = px(a[i], za[i]), px(b[i], zb[i])
         if k == IRONED:
-            d.line((*p, *r), fill=fill, width=2 * q)
+            d.line((*p, *r), fill=fill, width=max(q, min(2 * q, round(0.08 * scale))))
         else:
-            t_px = h[i] * sz
-            d.polygon([p, r, (r[0], r[1] + t_px), (p[0], p[1] + t_px)], fill=fill, outline=edge)
+            t_px = h[i] * scale
+            d.polygon([p, r, (r[0], r[1] + t_px), (p[0], p[1] + t_px)], fill=fill,
+                      outline=edge if edges else fill)
     d.rectangle((0, 0, m - 1, H), fill="white")
-    step = next(v for v in (0.5, 1, 2, 5, 10, 20, 50) if (zhi - view.zlow) / v <= 8)
-    z = math.ceil(view.zlow / step) * step
+    step = next(v for v in (0.2, 0.5, 1, 2, 5, 10, 20, 50, 100) if (zhi - zlow) / v <= 8)
+    z = max(0, math.ceil(zlow / step)) * step
     while z < zhi:
         y = px(lo, z)[1]
         d.line((m - 5 * q, y, m, y), fill="#444444", width=q)
@@ -1058,30 +1103,43 @@ def ask_window(opt, planner):
         ttk.Radiobutton(left, text=text, value=key, variable=mode).grid(sticky="w", columnspan=2)
     ang, sk = tk.StringVar(value=f"{opt['max_angle']:g}"), tk.StringVar(value=str(opt["skins"]))
     ttk.Label(left, text="Steepest angle (deg)").grid(row=6, column=0, sticky="w", pady=(10, 0))
-    ttk.Spinbox(left, from_=3, to=20, textvariable=ang, width=6).grid(row=6, column=1, pady=(10, 0))
+    ttk.Spinbox(left, from_=MIN["max_angle"], to=MAX["max_angle"], textvariable=ang, width=6,
+                format="%.0f").grid(row=6, column=1, pady=(10, 0))
     ttk.Label(left, text="Curved layers").grid(row=7, column=0, sticky="w")
-    ttk.Spinbox(left, from_=1, to=5, textvariable=sk, width=6).grid(row=7, column=1)
+    ttk.Spinbox(left, from_=MIN["skins"], to=MAX["skins"], textvariable=sk, width=6).grid(
+        row=7, column=1)
+    gap = tk.StringVar(value=f"{opt['head_clear']:g}")
+    ttk.Label(left, text="Head gap (mm)").grid(row=8, column=0, sticky="w")
+    ttk.Spinbox(left, from_=MIN["head_clear"], to=MAX["head_clear"], increment=0.1,
+                textvariable=gap, width=6).grid(row=8, column=1)
+    ttk.Label(left, text="Nozzle tip up to the lowest part around it. Measure it on your "
+                         "printer. Too big a number and the head hits the print.",
+              wraplength=210, justify="left", foreground="#8a4b00").grid(
+        row=9, column=0, columnspan=2, sticky="w")
     status = tk.StringVar(value="Reading file...")
     ttk.Label(left, textvariable=status, wraplength=210, justify="left").grid(
-        row=8, column=0, columnspan=2, sticky="nw", pady=(14, 0))
+        row=10, column=0, columnspan=2, sticky="nw", pady=(14, 0))
     ok_button = ttk.Button(left, text="OK")
-    ok_button.grid(row=9, column=0, columnspan=2, pady=(14, 0))
+    ok_button.grid(row=11, column=0, columnspan=2, pady=(14, 0))
 
     ttk.Label(right, text="From above. Click or drag to move the cut.").grid(row=0, sticky="w")
     blank = [tk.PhotoImage(width=w, height=h) for w, h in (TOP_SIZE, SIDE_SIZE)]
     top = tk.Label(right, image=blank[0], bg="white", bd=1, relief="solid")
     top.grid(row=1)
-    ttk.Label(right, text="Cut through the layers, height in mm (stretched)").grid(
+    ttk.Label(right, text="Cut through the layers, true proportions, height in mm. "
+                          "Mouse wheel zooms, click to centre.").grid(
         row=2, sticky="w", pady=(8, 0))
     side = tk.Label(right, image=blank[1], bg="white", bd=1, relief="solid")
     side.grid(row=3)
     bar = ttk.Frame(right)
     bar.grid(row=4, sticky="ew", pady=(6, 0))
-    for kind, text in ((NORMAL, "Normal layers"), (CURVED, "Curved layers"), (IRONED, "Ironing")):
-        tk.Label(bar, bg=COLORS[kind][0], width=2).pack(side="left")
-        ttk.Label(bar, text=text).pack(side="left", padx=(4, 12))
-    zoom = tk.DoubleVar(value=1.0)
-    ttk.Scale(bar, from_=1, to=10, variable=zoom, length=150,
+    for color, text in ((COLORS[NORMAL][0], "Normal"), (COLORS[CURVED][0], "Curved"),
+                        (COLORS[IRONED][0], "Ironing"), (STEEP, "Too steep"),
+                        (LOW, "Head would hit")):
+        tk.Label(bar, bg=color, width=2).pack(side="left")
+        ttk.Label(bar, text=text).pack(side="left", padx=(3, 8))
+    zoom = tk.DoubleVar(value=0.0)               # 0 fits the part, 1 is 40 times
+    ttk.Scale(bar, from_=0, to=1, variable=zoom, length=130,
               command=lambda *_: redraw_soon()).pack(side="right")
     ttk.Label(bar, text="Zoom").pack(side="right", padx=(0, 6))
 
@@ -1091,8 +1149,10 @@ def ask_window(opt, planner):
 
     def current():
         try:
-            return dict(opt, mode=mode.get(), max_angle=min(20.0, max(3.0, float(ang.get()))),
-                        skins=min(5, max(1, int(sk.get()))))
+            typed = dict(max_angle=float(ang.get()), skins=int(float(sk.get())),
+                         head_clear=float(gap.get()))
+            return dict(opt, mode=mode.get(),
+                        **{k: min(MAX[k], max(MIN[k], v)) for k, v in typed.items()})
         except ValueError:
             return None                  # half-typed number
 
@@ -1118,6 +1178,12 @@ def ask_window(opt, planner):
                 answers.put((planner.key(o), plan))
 
     def request(*_):
+        for k, var in (("max_angle", ang), ("skins", sk), ("head_clear", gap)):
+            try:
+                if float(var.get()) > MAX[k]:
+                    var.set(f"{MAX[k]:g}")       # show the real limit
+            except ValueError:
+                return
         o = current()
         if o is None:
             return
@@ -1144,18 +1210,31 @@ def ask_window(opt, planner):
         elif o["mode"] == "off":
             status.set("File stays as sliced.")
         elif plan["new"] is None:
-            status.set("No safe curved area found. File stays as sliced.")
+            status.set("No safe curved area found. File stays as sliced." + why(info, o))
         else:
             text = f"Changed area: {info['area']:.0f} mm2\nExtra time: about {info['minutes']:.0f} min"
             if o["mode"] != "iron":
                 text += f"\nCurved layers used: {info['skins']}"
                 if info["skins"] < o["skins"]:
-                    text += "\n(fewer than asked: raise Top shell layers)"
-            status.set(text)
+                    text += (f"\nYou asked {o['skins']}. For that, set Top shell layers in "
+                             f"Bambu Studio to {o['skins'] + 3} or more.")
+            status.set(text + why(info, o))
         if "seg" in plan:
             if state["view"] is None:
                 state["view"] = View(planner.prep, o["max_angle"])
             redraw_soon()
+
+    def why(info, o):
+        """What keeps the changed area from growing."""
+        text = ""
+        steep, low = (info[k].sum() * info["c2"] if k in info else 0 for k in ("steep", "low"))
+        if steep > 5:
+            text += f"\n\nYellow, {steep:.0f} mm2: steeper than {o['max_angle']:g} deg."
+        if low > 5:
+            text += (f"\n\nRed, {low:.0f} mm2: head would hit. It is more than "
+                     f"{o['head_clear']:g} mm (head gap) below a higher spot nearby. "
+                     "Angle and layers cannot change this.")
+        return text
 
     def redraw_soon():
         if state["job"] is None:
@@ -1166,9 +1245,9 @@ def ask_window(opt, planner):
         view, plan = state["view"], state["plan"]
         if view is None or plan is None or "seg" not in plan:
             return
-        view.zoom = zoom.get()
+        view.zoom = 40 ** zoom.get()
         images = []
-        for im in (top_image(view, plan["seg"]), side_image(view, plan["seg"])):
+        for im in (top_image(view, plan["seg"], plan["info"]), side_image(view, plan["seg"])):
             buf = io.BytesIO()
             im.save(buf, "PNG", compress_level=1)
             images.append(tk.PhotoImage(data=base64.b64encode(buf.getvalue())))
@@ -1181,6 +1260,16 @@ def ask_window(opt, planner):
             state["view"].move_to(event.x, event.y)
             redraw_soon()
 
+    def side_pick(event):
+        if state["view"]:
+            state["view"].side_move(event.x, event.y)
+            redraw_soon()
+
+    def wheel(event):
+        up = event.num == 4 or event.delta > 0
+        zoom.set(min(1.0, max(0.0, zoom.get() + (0.05 if up else -0.05))))
+        redraw_soon()
+
     def done(*_):
         o = current()
         if o and not ok_button.instate(["disabled"]):
@@ -1190,7 +1279,11 @@ def ask_window(opt, planner):
     root.bind("<Return>", done)
     top.bind("<Button-1>", pick)
     top.bind("<B1-Motion>", pick)
-    for v in (mode, ang, sk):
+    side.bind("<Button-1>", side_pick)
+    for name in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        side.bind(name, wheel)
+        top.bind(name, wheel)
+    for v in (mode, ang, sk, gap):
         v.trace_add("write", request)
     thread = threading.Thread(target=worker, daemon=True)
     thread.start()
