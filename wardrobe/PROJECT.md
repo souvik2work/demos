@@ -1,6 +1,6 @@
 # Wardrobe app
 
-Status: **web app V01 live (private), waiting for clothes photos** | Updated: 2026-12-29
+Status: **web app V02 live (private), waiting for clothes photos** | Updated: 2026-12-29
 
 ## Decided
 | Topic | Decision |
@@ -26,10 +26,14 @@ Status: **web app V01 live (private), waiting for clothes photos** | Updated: 20
 | `trips` | name, from, to, who, items[{id, packed}], extras[{name, packed}] |
 | `shop` | name, price, done, at |
 
+## Look
+- Chic and minimal: black on white, serif titles, thin lines, no colour except the "In laundry" note
+- Tap a piece on Today to change it
+
 ## Behaviour
 - Wears before laundry: shirts and tops 1, trousers 3, jeans 5, jackets 5 to 6. Shoes and most accessories never
 - Suggestions use clean items only, match occasion + season + colour, prefer items not worn lately
-- Season defaults: Mar to May summer, Jun to Sep monsoon, Oct to Feb winter
+- Season is automatic by month: Mar to May summer, Jun to Sep monsoon, Oct to Feb winter
 - Item types live in `T` in `index.html`
 
 ## Item fields
@@ -54,3 +58,8 @@ Phases 1 to 5 done in V01. Phase 6 not started.
 ## Change log
 - 2026-12-29: Project started, requirements captured
 - 2026-12-29: V01 built: phases 1 to 5, Accessories section, Men / Women filter, 28 sample items
+- 2026-12-29: V02 (`index.html`, V01 kept in `versions/index_V01.html`)
+  - New minimal look
+  - Removed: season picker and Keep button on Today, sample banner, summary figures, cost bars, item counts, wear counts on cards
+  - Tucked away: filters, extra item fields, wardrobe gaps
+  - Fixed: Looks page opened half-scrolled
