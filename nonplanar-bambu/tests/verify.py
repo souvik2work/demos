@@ -114,6 +114,22 @@ def main():
     pe = lambda ms, part: sum(m[1] for m in ms if m[3] == part and (m[1] > 0 and math.dist(m[0][0][:2], m[0][-1][:2]) > 0))
     eo, ep, ee = pe(old, "planar"), pe(new, "planar"), pe(new, "extra")
     skins = bool(ex_pts)
+    # Dome only: the last pass must cover the middle of the dome without gaps.
+    if len(sys.argv) > 3 and sys.argv[3] == "dome":
+        cov = np.zeros(size, bool)
+        ironed = any(m[4] == "Ironing" and m[3] == "extra" for m in new)
+        for pts, e, layer, part, feat, width, h in new:
+            if e > 0 and part == "extra" and (feat == "Ironing" or not ironed):
+                for a, b in zip(pts[:-1], pts[1:]):
+                    t = np.linspace(0, 1, max(2, int(math.dist(a[:2], b[:2]) / C * 2)))
+                    I = ((a[0] + (b[0] - a[0]) * t - lo[0]) / C).astype(int); J = ((a[1] + (b[1] - a[1]) * t - lo[1]) / C).astype(int)
+                    r = max(1, round(width / 2 / C))
+                    for dy in range(-r, r + 1):
+                        for dx in range(-r, r + 1): cov[J + dy, I + dx] = True
+        gy, gx = np.mgrid[:ny, :nx] * C
+        rr = np.hypot(gx + lo[0] - (lo[0] + hi[0]) / 2, gy + lo[1] - (lo[1] + hi[1]) / 2)
+        lim = min(float(sys.argv[6]), float(sys.argv[4]) * math.sin(math.radians(12))) - 1.5
+        say("gaps in the changed area", (~cov[rr < lim]).mean() * 100, 0.5, "%")
     print(f"      filament: original {eo:.1f} mm, kept {ep:.1f}, added {ee:.1f}, total {100 * (ep + ee) / eo - 100:+.2f}%")
     if skins:                              # ironing alone adds plastic on purpose
         say("plastic amount change", abs(ep + ee - eo) / eo * 100, 3.0, "%")

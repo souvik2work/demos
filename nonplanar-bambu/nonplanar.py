@@ -9,14 +9,15 @@ Modes
   curved  replace the top skin of shallow curved tops with real curved layers
   both    curved, then iron
   off     leave the file alone
-  ask     show a small window on every slice (default)
+  ask     show a window with a preview on every slice (default)
 
 The surface is rebuilt from the outer walls in the G-code. No STL is needed.
 """
-import argparse, hashlib, json, math, os, re, shutil, sys, time, zipfile
+import argparse, base64, gc, hashlib, io, json, math, os, queue, re, shutil, sys, threading
+import time, zipfile
 from pathlib import Path
 
-VERSION = "V01.1"
+VERSION = "V01.2"
 MARK = "; NONPLANAR_" + VERSION
 HOME = Path.home() / ".nonplanar-bambu"
 
@@ -41,10 +42,15 @@ MODEL = {"Inner wall", "Outer wall", "Overhang wall", "Sparse infill", "Top surf
          "Bottom surface", "Internal solid infill", "Floating vertical shell",
          "Gap infill", "Bridge", "Internal Bridge", "Ironing"}
 IGNORE = {"Custom", "Flush", "Undefined"}
+NORMAL, CURVED, IRONED = 0, 1, 2                 # kinds of moves in the preview
 
 
 class Refuse(Exception):
     """The file cannot be processed safely."""
+
+
+class AlreadyDone(Refuse):
+    """This tool has already changed the file."""
 
 
 def import_libs():
@@ -322,15 +328,33 @@ class Surface:
             h = H[sl]; h[comp] = base + bump if hill else base - bump
             s = tan[sl]; s[comp] = 2 * a / r1 * (1 - d / r1)
         ok = np.isfinite(H)
+        # Rough spots in the wall lines leave pinholes. Bridge them from around,
+        # but only where the plastic really is at that height (not a screw hole).
+        fill = small_holes(grid, ok) & (T >= 0)
+        if fill.any():
+            guess = self.smooth(H, ok, 0.6, everywhere=True)
+            fill &= np.abs(self.M - guess) < 1.5 * float(np.median(lh))
+            H = np.where(fill, guess, H)
+            ok |= fill
         self.H = self.smooth(H, ok, 0.35)
-        self.tan = tan
+        good = ok & np.isfinite(tan)
+        self.tan = np.where(ok, self.smooth(np.minimum(tan, 1.0), good, 0.6, everywhere=True),
+                            np.inf)
         self.ok = ok
 
-    def smooth(self, a, mask, sigma_mm):
+    def smooth(self, a, mask, sigma_mm, everywhere=False):
         s = sigma_mm / self.grid.c
         num = ndi.gaussian_filter(np.where(mask, a, 0.0), s)
         den = ndi.gaussian_filter(mask.astype(float), s)
-        return np.where(mask, num / np.maximum(den, 1e-6), np.nan)
+        return np.where(mask | everywhere, num / np.maximum(den, 1e-6), np.nan)
+
+
+def small_holes(grid, mask, area=3.0):
+    """Holes in mask that are smaller than area (mm2)."""
+    lab, n = ndi.label(~mask)
+    size = np.bincount(lab.ravel(), minlength=n + 1) * grid.c ** 2
+    size[0] = np.inf
+    return size[lab] < area
 
 
 def disc(radius_cells):
@@ -457,6 +481,7 @@ class Writer:
         self.retract = P.num("filament_retraction_length", P.num("retraction_length", 0.8))
         self.out, self.pos, self.retracted = [], None, False
         self.volume = self.seconds = 0.0
+        self.kind, self.shown = CURVED, []       # for the preview
 
     def add(self, s):
         self.out.append(s + "\n")
@@ -487,6 +512,7 @@ class Writer:
         first = True
         for pts in chain:
             z = self.g.sample(zmap, pts[:, 0], pts[:, 1])
+            self.shown.append((pts, z, spacing, self.kind))
             mid = (pts[1:] + pts[:-1]) / 2
             gap = np.maximum(self.g.sample(gapmap, mid[:, 0], mid[:, 1]), 0)
             if first:
@@ -614,11 +640,10 @@ def solid_top(P, grid, kept):
     return R
 
 
-def process(lines, opt, log):
-    """Return new lines, or None when there is nothing to do."""
+def prepare(lines, opt):
+    """The part that is the same for every mode: read the file, find the surface."""
     if any(l.startswith("; NONPLANAR_") for l in lines):
-        log("File was already processed. Left alone.")
-        return None
+        raise AlreadyDone("File was already processed. Left alone.")
     P = Parsed(lines)
     model, nozzle = P.cfg.get("printer_model", "?"), P.num("nozzle_diameter", 0)
     if model != "Bambu Lab A1" or abs(nozzle - 0.4) > 1e-6:
@@ -627,13 +652,25 @@ def process(lines, opt, log):
     if not ext:
         raise Refuse("No printed moves found.")
     grid = Grid(ext)
-    S = Surface(grid, P, opt)
+    return P, grid, Surface(grid, P, opt)
+
+
+def process(lines, opt, log, prep=None, info=None):
+    """Return new lines, or None when there is nothing to do.
+
+    info, if given, receives what the preview needs."""
+    info = {} if info is None else info
+    try:
+        P, grid, S = prep or prepare(lines, opt)
+    except AlreadyDone as e:
+        log(str(e))
+        return None
     lh = float(np.median(P.height[1:])) if len(P.height) > 1 else P.height[0]
     curved, iron = opt["mode"] in ("curved", "both"), opt["mode"] in ("iron", "both")
     skins = int(opt["skins"]) if curved else 0
 
-    shallow = clean(grid, S.ok & (S.tan <= math.tan(math.radians(opt["max_angle"]))),
-                    opt["min_area"])
+    shallow = S.ok & (S.tan <= math.tan(math.radians(opt["max_angle"])))
+    shallow = clean(grid, shallow | (small_holes(grid, shallow) & S.ok), opt["min_area"])
     # Keep only spots where the head clears the finished part.
     depth = (skins - 1) * lh if curved else 0
     cone, head = head_height(grid, S.M, opt)
@@ -705,6 +742,7 @@ def process(lines, opt, log):
         reg = clean(grid, patch & (zmap - surf <= 0.3), opt["min_area"] / 2)
         zmap = ndi.gaussian_filter(grow(grid, zmap, reg), 0.2 / grid.c)
         gap = np.clip(gap, 0, lh) + opt["iron_flow"]
+        wr.kind = IRONED
         wr.add("; nonplanar ironing")
         wr.add("; FEATURE: Ironing")
         wr.add(f"; LINE_WIDTH: {opt['iron_spacing']:g}")
@@ -720,6 +758,8 @@ def process(lines, opt, log):
     wr.add("; NONPLANAR_END")
     log(f"Added {wr.volume / 1000:.2f} cm3 of moves, about {wr.seconds / 60:.0f} min extra. "
         "Bambu Studio's time estimate does not include this.")
+    info.update(kept=kept, extra=wr.shown, area=patch.sum() * c2, minutes=wr.seconds / 60,
+                skins=skins)
     return rewrite(P, repl, wr.retract, wr.out)
 
 
@@ -737,11 +777,12 @@ def read_lines(data):
     return data.decode("utf-8", "surrogateescape").splitlines(keepends=True)
 
 
-def run_file(path, opt, log):
+def run_file(path, opt, log, planner=None):
     path = Path(path)
     if path.suffix.lower() != ".3mf":
         # newline handling: work on bytes so the file keeps its own line ends
-        new = process(read_lines(path.read_bytes()), opt, log)
+        new = planner.result(opt, log) if planner else \
+            process(read_lines(path.read_bytes()), opt, log)
         if new is None:
             return False
         tmp = path.with_name(path.name + ".nonplanar")
@@ -770,38 +811,395 @@ def run_file(path, opt, log):
     return True
 
 
-def ask(opt):
-    """Small window. Returns the chosen options."""
+class Planner:
+    """Works out each choice once, for the preview and for the final file."""
+
+    def __init__(self, path):
+        self.path, self.lock = Path(path), threading.Lock()
+        self.lines = self.prep = self.error = None
+        self.cache = {}
+
+    @staticmethod
+    def key(opt):
+        m = opt["mode"]
+        return (m, 0 if m == "off" else opt["max_angle"],
+                opt["skins"] if m in ("curved", "both") else 0)
+
+    def load(self, opt):
+        import_libs()
+        if self.path.suffix.lower() == ".3mf":        # preview shows the first plate
+            with zipfile.ZipFile(self.path) as z:
+                names = sorted(n for n in z.namelist()
+                               if re.fullmatch(r"Metadata/plate_\d+\.gcode", n))
+                if not names:
+                    raise Refuse("No sliced plate in this 3mf.")
+                self.lines = read_lines(z.read(names[0]))
+        else:
+            self.lines = read_lines(self.path.read_bytes())
+        self.prep = prepare(self.lines, opt)
+
+    def plan(self, opt):
+        """Returns dict(new, notes, info, error)."""
+        with self.lock:
+            k = self.key(opt)
+            if k in self.cache:
+                return self.cache[k]
+            r = dict(new=None, notes=[], info={}, error=None)
+            try:
+                if self.error:
+                    raise self.error
+                if self.prep is None:
+                    try:
+                        self.load(opt)
+                    except Refuse as e:
+                        self.error = e
+                        raise
+                if opt["mode"] != "off":
+                    r["new"] = process(self.lines, opt, r["notes"].append, self.prep, r["info"])
+                r["seg"] = segments(self.prep[0], r["info"])
+            except Refuse as e:
+                r["error"] = e
+            self.cache[k] = r
+            return r
+
+    def result(self, opt, log):
+        r = self.plan(opt)
+        for n in r["notes"]:
+            log(n)
+        if isinstance(r["error"], AlreadyDone):
+            log(str(r["error"]))
+        elif r["error"]:
+            raise r["error"]
+        return r["new"]
+
+
+# ------------------------------------------------------------ preview pictures
+
+COLORS = {NORMAL: ("#b9c0c7", "#838c95"), CURVED: ("#4c8bf5", "#1f5fc4"),
+          IRONED: ("#d9480f", "#d9480f")}
+TOP_SIZE, SIDE_SIZE = (640, 300), (640, 250)
+MARGIN = 38                                      # left of the side view, for heights
+
+
+def segments(P, info):
+    """All printed lines as rows: x0 y0 z0 x1 y1 z1 width height kind."""
+    out = []
+    for _, layer, feat, width, pts, _ in info.get("kept", P.ext):
+        if feat in IGNORE:
+            continue
+        z, h = P.ztop[layer], P.height[layer]
+        out.extend((*a, z, *b, z, width, h, NORMAL) for a, b in zip(pts[:-1], pts[1:]))
+    rows = [np.array(out, float).reshape(-1, 9)]
+    lh = float(np.median(P.height))
+    for pts, z, width, kind in info.get("extra", ()):
+        n = len(pts) - 1
+        rows.append(np.c_[pts[:-1], z[:-1], pts[1:], z[1:],
+                          np.full(n, width), np.full(n, lh), np.full(n, kind)])
+    return np.vstack(rows)
+
+
+class View:
+    """Where the part is cut, and how much of it is shown."""
+
+    def __init__(self, prep, max_angle):
+        P, g, S = prep
+        self.grid, self.T = g, S.T
+        W, H = TOP_SIZE
+        self.scale = min(W / (g.w * g.c), H / (g.h * g.c))          # px per mm, top view
+        self.left = (W - g.w * g.c * self.scale) / 2
+        self.under = (H - g.h * g.c * self.scale) / 2
+        good = S.ok & (S.tan <= math.tan(math.radians(max_angle)))
+        self.ztop = float(P.ztop[-1])
+        if good.any():
+            row = int(good.sum(1).argmax())
+            self.y = g.y0 + (row + 0.5) * g.c
+            self.zlow = float(np.nanpercentile(S.H[good], 2)) - 1.2
+        else:
+            self.y, self.zlow = g.y0 + g.h * g.c / 2, self.ztop - 3
+        self.zlow = max(0.0, min(self.zlow, self.ztop - 2))
+        self.x, self.zoom = g.x0 + g.w * g.c / 2, 1.0
+
+    def to_px(self, x, y):
+        g = self.grid
+        return (self.left + (x - g.x0) * self.scale,
+                TOP_SIZE[1] - self.under - (y - g.y0) * self.scale)
+
+    def move_to(self, px, py):
+        g = self.grid
+        x = g.x0 + (px - self.left) / self.scale
+        y = g.y0 + (TOP_SIZE[1] - self.under - py) / self.scale
+        self.x = min(max(x, g.x0), g.x0 + g.w * g.c)
+        self.y = min(max(y, g.y0), g.y0 + g.h * g.c)
+
+    def span(self):
+        """Range of x in the side view."""
+        g = self.grid
+        full = g.w * g.c
+        w = full / self.zoom
+        lo = min(max(self.x - w / 2, g.x0), g.x0 + full - w)
+        return lo, lo + w
+
+
+def top_image(view, seg):
+    """From above. Grey shades are layers, colour is the changed area."""
+    q, g = 2, view.grid
+    im = Image.new("RGB", (TOP_SIZE[0] * q, TOP_SIZE[1] * q), "white")
+    t = view.T[::-1]
+    shade = np.where(t < 0, 255, 150 + 70 * t / max(1, t.max()) + 18 * (t % 2)).astype(np.uint8)
+    size = [max(1, round(n * g.c * view.scale * q)) for n in (g.w, g.h)]
+    im.paste(Image.fromarray(shade).resize(size, Image.BILINEAR).convert("RGB"),
+             (round(view.left * q), round(view.under * q)))
+    d = ImageDraw.Draw(im)
+    for kind in (CURVED, IRONED):
+        s = seg[seg[:, 8] == kind]
+        if not len(s):
+            continue
+        a = np.stack(view.to_px(s[:, 0], s[:, 1]), 1) * q
+        b = np.stack(view.to_px(s[:, 3], s[:, 4]), 1) * q
+        for (x0, y0), (x1, y1) in zip(a.tolist(), b.tolist()):
+            d.line((x0, y0, x1, y1), fill=COLORS[kind][0], width=1)
+    lo, hi = view.span()
+    x0, y = view.to_px(lo, view.y)
+    x1, _ = view.to_px(hi, view.y)
+    d.line((0, y * q, im.width, y * q), fill="#444444", width=1)
+    d.line((x0 * q, y * q, x1 * q, y * q), fill="#111111", width=5)
+    return im.resize(TOP_SIZE, Image.LANCZOS)
+
+
+def side_image(view, seg):
+    """Cut through the part along the black line. Height is stretched."""
+    q = 2
+    W, H = SIDE_SIZE[0] * q, SIDE_SIZE[1] * q
+    im = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(im)
+    lo, hi = view.span()
+    m = MARGIN * q
+    zhi = view.ztop + 0.4
+    sx, sz = (W - m) / (hi - lo), H / (zhi - view.zlow)
+
+    def px(x, z):
+        return m + (x - lo) * sx, H - (z - view.zlow) * sz
+    x0, y0, z0, x1, y1, z1, w, h, kind = seg.T
+    near = (np.minimum(y0, y1) - w / 2 < view.y) & (np.maximum(y0, y1) + w / 2 > view.y) & \
+        (np.maximum(x0, x1) + w > lo) & (np.minimum(x0, x1) - w < hi) & \
+        (np.maximum(z0, z1) > view.zlow)
+    x0, y0, z0, x1, y1, z1, w, h, kind = seg[near].T
+    dx, dy = x1 - x0, y1 - y0
+    length = np.maximum(np.hypot(dx, dy), 1e-9)
+    steep = np.maximum(np.abs(dy) / length, 1e-6)
+    t = np.clip((view.y - y0) / np.where(np.abs(dy) < 1e-9, 1e-9, dy), 0, 1)
+    mid, half = x0 + dx * t, w / 2 / steep
+    a = np.maximum(mid - half, np.minimum(x0, x1) - w / 2)
+    b = np.minimum(mid + half, np.maximum(x0, x1) + w / 2)
+
+    def height(x):
+        u = np.where(np.abs(dx) < 1e-6, t, (x - x0) / np.where(np.abs(dx) < 1e-6, 1, dx))
+        return z0 + (z1 - z0) * np.clip(u, 0, 1)
+    za, zb = height(a), height(b)
+    order = np.argsort(kind * 1000 + np.maximum(za, zb), kind="stable")
+    for i in order:
+        if b[i] <= a[i]:
+            continue
+        k = int(kind[i])
+        fill, edge = COLORS[k]
+        p, r = px(a[i], za[i]), px(b[i], zb[i])
+        if k == IRONED:
+            d.line((*p, *r), fill=fill, width=2 * q)
+        else:
+            t_px = h[i] * sz
+            d.polygon([p, r, (r[0], r[1] + t_px), (p[0], p[1] + t_px)], fill=fill, outline=edge)
+    d.rectangle((0, 0, m - 1, H), fill="white")
+    step = next(v for v in (0.5, 1, 2, 5, 10, 20, 50) if (zhi - view.zlow) / v <= 8)
+    z = math.ceil(view.zlow / step) * step
+    while z < zhi:
+        y = px(lo, z)[1]
+        d.line((m - 5 * q, y, m, y), fill="#444444", width=q)
+        if 8 * q < y < H - 8 * q:
+            d.text((3 * q, y - 6 * q), f"{z:.1f}", fill="#444444", font=big_font(11 * q))
+        z += step
+    d.line((m, 0, m, H), fill="#444444", width=q)
+    return im.resize(SIDE_SIZE, Image.LANCZOS)
+
+
+def big_font(size):
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size)
+    except TypeError:                            # Pillow before 10.1
+        return ImageFont.load_default()
+
+
+# ------------------------------------------------------------ window
+
+def ask(opt, planner):
+    """Window with a preview. Returns the chosen options."""
+    result = ask_window(opt, planner)
+    gc.collect()          # free Tk objects here, never in another thread
+    return result
+
+
+def ask_window(opt, planner):
     import tkinter as tk
     from tkinter import ttk
     root = tk.Tk()
     root.title("Non-planar " + VERSION)
     root.attributes("-topmost", True)
     root.resizable(False, False)
-    f = ttk.Frame(root, padding=16)
+    f = ttk.Frame(root, padding=14)
     f.grid()
+    left, right = ttk.Frame(f), ttk.Frame(f)
+    left.grid(row=0, column=0, sticky="n", padx=(0, 16))
+    right.grid(row=0, column=1)
+
     mode = tk.StringVar(value=opt["mode"])
-    ttk.Label(f, text="Top surface for this print").grid(sticky="w", columnspan=2)
+    ttk.Label(left, text="Top surface for this print").grid(sticky="w", columnspan=2)
     for key, text in (("off", "Normal (no change)"), ("iron", "Non-planar ironing"),
                       ("curved", "Curved top layers"), ("both", "Curved layers + ironing")):
-        ttk.Radiobutton(f, text=text, value=key, variable=mode).grid(sticky="w", columnspan=2)
+        ttk.Radiobutton(left, text=text, value=key, variable=mode).grid(sticky="w", columnspan=2)
     ang, sk = tk.StringVar(value=f"{opt['max_angle']:g}"), tk.StringVar(value=str(opt["skins"]))
-    ttk.Label(f, text="Steepest angle (deg)").grid(row=6, column=0, sticky="w", pady=(10, 0))
-    ttk.Spinbox(f, from_=3, to=20, textvariable=ang, width=6).grid(row=6, column=1, pady=(10, 0))
-    ttk.Label(f, text="Curved layers").grid(row=7, column=0, sticky="w")
-    ttk.Spinbox(f, from_=1, to=5, textvariable=sk, width=6).grid(row=7, column=1)
+    ttk.Label(left, text="Steepest angle (deg)").grid(row=6, column=0, sticky="w", pady=(10, 0))
+    ttk.Spinbox(left, from_=3, to=20, textvariable=ang, width=6).grid(row=6, column=1, pady=(10, 0))
+    ttk.Label(left, text="Curved layers").grid(row=7, column=0, sticky="w")
+    ttk.Spinbox(left, from_=1, to=5, textvariable=sk, width=6).grid(row=7, column=1)
+    status = tk.StringVar(value="Reading file...")
+    ttk.Label(left, textvariable=status, wraplength=210, justify="left").grid(
+        row=8, column=0, columnspan=2, sticky="nw", pady=(14, 0))
+    ok_button = ttk.Button(left, text="OK")
+    ok_button.grid(row=9, column=0, columnspan=2, pady=(14, 0))
+
+    ttk.Label(right, text="From above. Click or drag to move the cut.").grid(row=0, sticky="w")
+    blank = [tk.PhotoImage(width=w, height=h) for w, h in (TOP_SIZE, SIDE_SIZE)]
+    top = tk.Label(right, image=blank[0], bg="white", bd=1, relief="solid")
+    top.grid(row=1)
+    ttk.Label(right, text="Cut through the layers, height in mm (stretched)").grid(
+        row=2, sticky="w", pady=(8, 0))
+    side = tk.Label(right, image=blank[1], bg="white", bd=1, relief="solid")
+    side.grid(row=3)
+    bar = ttk.Frame(right)
+    bar.grid(row=4, sticky="ew", pady=(6, 0))
+    for kind, text in ((NORMAL, "Normal layers"), (CURVED, "Curved layers"), (IRONED, "Ironing")):
+        tk.Label(bar, bg=COLORS[kind][0], width=2).pack(side="left")
+        ttk.Label(bar, text=text).pack(side="left", padx=(4, 12))
+    zoom = tk.DoubleVar(value=1.0)
+    ttk.Scale(bar, from_=1, to=10, variable=zoom, length=150,
+              command=lambda *_: redraw_soon()).pack(side="right")
+    ttk.Label(bar, text="Zoom").pack(side="right", padx=(0, 6))
+
     result = dict(opt, mode="off")       # closing the window means no change
+    state = dict(view=None, plan=None, drawn=None, job=None, images=blank)
+    wanted, answers, stop = queue.Queue(), queue.Queue(), threading.Event()
+
+    def current():
+        try:
+            return dict(opt, mode=mode.get(), max_angle=min(20.0, max(3.0, float(ang.get()))),
+                        skins=min(5, max(1, int(sk.get()))))
+        except ValueError:
+            return None                  # half-typed number
+
+    def worker():
+        while not stop.is_set():
+            want = wanted.get()
+            while not wanted.empty():
+                want = wanted.get()      # only the newest choice matters
+            if want is None:
+                return
+            # Then prepare the other choices, if this is a quick file.
+            for m in [want["mode"]] + [m for m in ("iron", "curved", "both", "off")
+                                       if m != want["mode"]]:
+                if m != want["mode"] and (stop.is_set() or not wanted.empty() or slow):
+                    break
+                start = time.time()
+                o = dict(want, mode=m)
+                try:
+                    plan = planner.plan(o)
+                except Exception as e:   # the preview must never block the user
+                    plan = dict(error=e, info={}, notes=[], new=None)
+                slow = time.time() - start > 5
+                answers.put((planner.key(o), plan))
+
+    def request(*_):
+        o = current()
+        if o is None:
+            return
+        state["plan"] = None
+        ok_button.state(["!disabled"])
+        status.set("Working...")
+        wanted.put(o)
+
+    def poll():
+        o = current()
+        while not answers.empty():
+            k, plan = answers.get()
+            if o and k == planner.key(o) and state["plan"] is not plan:
+                state["plan"] = plan
+                show(plan, o)
+        root.after(80, poll)
+
+    def show(plan, o):
+        info, err = plan["info"], plan["error"]
+        if err:
+            status.set(("Cannot do this: " if o["mode"] != "off" else "No preview: ") + str(err))
+            if o["mode"] != "off" and not isinstance(err, AlreadyDone):
+                ok_button.state(["disabled"])
+        elif o["mode"] == "off":
+            status.set("File stays as sliced.")
+        elif plan["new"] is None:
+            status.set("No safe curved area found. File stays as sliced.")
+        else:
+            text = f"Changed area: {info['area']:.0f} mm2\nExtra time: about {info['minutes']:.0f} min"
+            if o["mode"] != "iron":
+                text += f"\nCurved layers used: {info['skins']}"
+                if info["skins"] < o["skins"]:
+                    text += "\n(fewer than asked: raise Top shell layers)"
+            status.set(text)
+        if "seg" in plan:
+            if state["view"] is None:
+                state["view"] = View(planner.prep, o["max_angle"])
+            redraw_soon()
+
+    def redraw_soon():
+        if state["job"] is None:
+            state["job"] = root.after(30, redraw)
+
+    def redraw():
+        state["job"] = None
+        view, plan = state["view"], state["plan"]
+        if view is None or plan is None or "seg" not in plan:
+            return
+        view.zoom = zoom.get()
+        images = []
+        for im in (top_image(view, plan["seg"]), side_image(view, plan["seg"])):
+            buf = io.BytesIO()
+            im.save(buf, "PNG", compress_level=1)
+            images.append(tk.PhotoImage(data=base64.b64encode(buf.getvalue())))
+        top.configure(image=images[0])
+        side.configure(image=images[1])
+        state["images"] = images         # Tk needs a live reference
+
+    def pick(event):
+        if state["view"]:
+            state["view"].move_to(event.x, event.y)
+            redraw_soon()
 
     def done(*_):
-        try:
-            result.update(mode=mode.get(), max_angle=min(20.0, max(3.0, float(ang.get()))),
-                          skins=min(5, max(1, int(sk.get()))))
-        except ValueError:
-            return
-        root.destroy()
-    ttk.Button(f, text="OK", command=done).grid(row=8, column=0, columnspan=2, pady=(12, 0))
+        o = current()
+        if o and not ok_button.instate(["disabled"]):
+            result.update(o)
+            root.destroy()
+    ok_button.configure(command=done)
     root.bind("<Return>", done)
+    top.bind("<Button-1>", pick)
+    top.bind("<B1-Motion>", pick)
+    for v in (mode, ang, sk):
+        v.trace_add("write", request)
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    request()
+    poll()
     root.mainloop()
+    stop.set()
+    wanted.put(None)
+    thread.join()
     return result
 
 
@@ -860,7 +1258,7 @@ def main(argv=None):
     def log(s):
         notes.append(s)
         print(s)
-    saved = HOME / "settings.json"
+    saved, planner = HOME / "settings.json", None
     code = 0
     try:
         opt = dict(DEFAULTS)
@@ -868,7 +1266,10 @@ def main(argv=None):
             opt.update({k: v for k, v in json.loads(saved.read_text()).items() if k in DEFAULTS})
         opt.update({k: v for k in DEFAULTS if k != "mode" and (v := getattr(a, k)) is not None})
         if a.mode == "ask":
-            opt = ask(opt)
+            planner = Planner(a.file)
+            opt = ask(opt, planner)
+            if planner.path.suffix.lower() == ".3mf":
+                planner = None           # may hold more plates than the preview
             if opt["mode"] != "off":
                 saved.write_text(json.dumps(opt, indent=1))
         else:
@@ -879,8 +1280,8 @@ def main(argv=None):
             shutil.copyfile(a.file, a.output)
             target = a.output
         if opt["mode"] != "off":
-            import_libs()
-            log("Changed." if run_file(target, opt, log) else "Not changed.")
+            import_libs()            # also needed when there was no preview
+            log("Changed." if run_file(target, opt, log, planner) else "Not changed.")
     except Refuse as e:
         notes.append("STOPPED: " + str(e))
         print("Non-planar: " + str(e), file=sys.stderr)

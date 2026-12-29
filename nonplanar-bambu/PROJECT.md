@@ -1,6 +1,6 @@
 # Non-planar add-on for Bambu Studio
 
-Status: V01.1 built. Passed simulation. NOT yet printed on a real A1.
+Status: V01.2 built. Passed simulation. NOT yet printed on a real A1.
 
 ## Goal
 - Smooth curved top surfaces. No stair steps.
@@ -22,7 +22,7 @@ Status: V01.1 built. Passed simulation. NOT yet printed on a real A1.
 
 ## Decisions
 - Printer: Bambu Lab A1, 0.4 mm nozzle
-- Modes: ironing, curved, or both. Picked in a small window on each slice.
+- Modes: ironing, curved, or both. Picked in a window with a live preview on each slice.
 - Direct print from Bambu Studio
 - Option A, Python script
 
@@ -43,8 +43,10 @@ Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in th
 | Flat box | Left alone, correct |
 | Tall tower beside dome | Left alone, correct |
 | Curved top against true dome shape | 95% of points within 0.03 mm at 12 degrees, 0.04 mm at 20 |
-| Nozzle edge pressing into print | Up to 0.31 mm (limit set 0.35) |
+| Nozzle edge pressing into print | Up to 0.33 mm (limit set 0.35) |
 | Head hitting print, or travel hitting print | None |
+| Gaps in the changed area (dome) | 0%. V01.1 had 1.9%, found through the new preview |
+| Dome with 1.8 mm holes | Holes stay open |
 | Plastic amount, curved | Within 1.5% |
 
 ## Risks
@@ -71,3 +73,4 @@ Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in th
 | V00 | 2026-12-25 | Plan started |
 | V01 | 2026-12-25 | Script, window, checker, guide, test dome |
 | V01.1 | 2026-12-27 | Windows fix: setup makes C:\nonplanar\nonplanar.bat. Cause: "script does not exist" error in Bambu Studio |
+| V01.2 | 2026-12-29 | Live preview for each choice (from above + cut through layers). Fixed pinholes in curved and ironed areas |
