@@ -1,6 +1,6 @@
 # Non-planar add-on for Bambu Studio
 
-Status: V01.3 built. Passed simulation. NOT yet printed on a real A1.
+Status: V01.4 built. Passed simulation. NOT yet printed on a real A1.
 
 ## Goal
 - Smooth curved top surfaces. No stair steps.
@@ -46,6 +46,7 @@ Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in th
 | Nozzle edge pressing into print | Up to 0.33 mm (limit set 0.35) |
 | Head hitting print, or travel hitting print | None |
 | Gaps in the changed area (dome) | 0%. V01.1 had 1.9%, found through the new preview |
+| Top lines along layer boundaries (domes) | 0.9 to 1.4 degrees off on average |
 | Dome with 1.8 mm holes | Holes stay open |
 | Plastic amount, curved | Within 1.5% |
 
@@ -76,3 +77,4 @@ Sliced with OrcaSlicer's A1 profile, because Bambu Studio could not be run in th
 | V01.1 | 2026-12-27 | Windows fix: setup makes C:\nonplanar\nonplanar.bat. Cause: "script does not exist" error in Bambu Studio |
 | V01.2 | 2026-12-29 | Live preview for each choice (from above + cut through layers). Fixed pinholes in curved and ironed areas |
 | V01.3 | 2026-12-29 | Angle to 25, layers to 10, head gap in window. Removed false cone limit. Preview in true proportions, shows why areas are left out |
+| V01.4 | 2026-12-29 | Top curved layer and ironing follow the layer boundaries. Hidden curved layers still cross at 45 degrees |

@@ -130,6 +130,17 @@ def main():
         gy, gx = np.mgrid[:ny, :nx] * C
         rr = np.hypot(gx + lo[0] - (lo[0] + hi[0]) / 2, gy + lo[1] - (lo[1] + hi[1]) / 2)
         lim = min(float(sys.argv[6]), float(sys.argv[4]) * math.sin(math.radians(12))) - 1.5
+        # Top lines must run along the rings of the dome (0 deg), not across (90).
+        ang, wt, cx, cy = [], [], (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+        last = max((k for k, m in enumerate(new) if m[3] == "extra" and m[4] == "Top surface"), default=0)
+        ztrue = lambda r: float(sys.argv[5]) + math.sqrt(max(0, float(sys.argv[4]) ** 2 - r * r)) - math.sqrt(float(sys.argv[4]) ** 2 - float(sys.argv[6]) ** 2)
+        for pts, e, layer, part, feat, width, h in new:
+            if e <= 0 or part != "extra": continue
+            (x0, y0, _), (x1, y1, z1) = pts[0], pts[-1]
+            r, L = math.hypot(x1 - cx, y1 - cy), math.hypot(x1 - x0, y1 - y0)
+            if L < 1e-6 or not 1.5 < r < lim or (feat != "Ironing" and z1 < ztrue(r) - .1): continue
+            ang.append(math.degrees(math.asin(min(1, abs((x1 - x0) * ((x0 + x1) / 2 - cx) + (y1 - y0) * ((y0 + y1) / 2 - cy)) / L / math.hypot((x0 + x1) / 2 - cx, (y0 + y1) / 2 - cy))))); wt.append(L)
+        say("top lines away from layer boundary direction", float(np.average(ang, weights=wt)), 10, "deg")
         say("gaps in the changed area", (~cov[rr < lim]).mean() * 100, 0.5, "%")
     print(f"      filament: original {eo:.1f} mm, kept {ep:.1f}, added {ee:.1f}, total {100 * (ep + ee) / eo - 100:+.2f}%")
     if skins:                              # ironing alone adds plastic on purpose

@@ -17,7 +17,7 @@ import argparse, base64, gc, hashlib, io, json, math, os, queue, re, shutil, sys
 import time, zipfile
 from pathlib import Path
 
-VERSION = "V01.3"
+VERSION = "V01.4"
 MARK = "; NONPLANAR_" + VERSION
 HOME = Path.home() / ".nonplanar-bambu"
 
@@ -48,7 +48,7 @@ MODEL = {"Inner wall", "Outer wall", "Overhang wall", "Sparse infill", "Top surf
          "Bottom surface", "Internal solid infill", "Floating vertical shell",
          "Gap infill", "Bridge", "Internal Bridge", "Ironing"}
 IGNORE = {"Custom", "Flush", "Undefined"}
-NORMAL, CURVED, IRONED = 0, 1, 2                 # kinds of moves in the preview
+NORMAL, UNDER, CURVED, IRONED = 0, 1, 2, 3       # kinds of moves in the preview
 
 
 class Refuse(Exception):
@@ -343,6 +343,7 @@ class Surface:
             H = np.where(fill, guess, H)
             ok |= fill
         self.H = self.smooth(H, ok, 0.35)
+        self.guide = self.smooth(H, ok, 0.8, everywhere=True)   # for path directions
         good = ok & np.isfinite(tan)
         self.tan = np.where(ok, self.smooth(np.minimum(tan, 1.0), good, 0.6, everywhere=True),
                             np.inf)
@@ -470,6 +471,166 @@ def raster(grid, mask, spacing, angle):
     return chains
 
 
+def follow(grid, field, reg, spacing, first=()):
+    """Paths along lines of equal height, so along the layer boundaries.
+
+    Lines are taken from a fine stack of heights. A piece is kept when it is about
+    one spacing away from the lines already kept. Returns (pieces, closed flags)."""
+    if not reg.any():
+        return []
+    jj, ii = np.nonzero(reg)
+    j0, j1 = max(jj.min() - 3, 0), jj.max() + 4
+    i0, i1 = max(ii.min() - 3, 0), ii.max() + 4
+    f = 2 if max(j1 - j0, i1 - i0) > 900 else 1
+    part = field[j0:j1:f, i0:i1:f]
+    inside = reg[j0:j1:f, i0:i1:f]
+    # Choose heights so that the lines are evenly spaced on average.
+    gy, gx = np.gradient(part, grid.c * f)
+    z, slope = part[inside], np.hypot(gx, gy)[inside]
+    if z.max() - z.min() < 1e-6:
+        return []
+    edges = np.linspace(z.min(), z.max(), 401)
+    count = np.histogram(z, edges)[0]
+    rise = np.histogram(z, edges, weights=slope)[0]
+    way = np.r_[0, np.cumsum(np.diff(edges) * count / np.maximum(rise, 1e-9))]
+    levels = np.interp(np.arange(spacing / 4, way[-1], spacing / 4), way, edges)
+    gen = contourpy.contour_generator(z=part)
+
+    # Map of what is already covered, finer than the spacing.
+    size = max(j1 - j0, i1 - i0) * grid.c
+    cell = max(spacing / 6, size / 8000)
+    ox, oy = grid.x0 + i0 * grid.c - 1, grid.y0 + j0 * grid.c - 1
+    shape = (int(((j1 - j0) * grid.c + 2) / cell) + 1, int(((i1 - i0) * grid.c + 2) / cell) + 1)
+    kept = []
+
+    def index(p):
+        return (np.clip(((p[:, 1] - oy) / cell).astype(int), 0, shape[0] - 1),
+                np.clip(((p[:, 0] - ox) / cell).astype(int), 0, shape[1] - 1))
+
+    def stamper(radius):
+        mask = np.zeros(shape, bool)
+        d = disc(radius / cell + 1)
+        dy, dx = np.nonzero(d <= radius / cell)
+        r = d.shape[0] // 2
+
+        def stamp(p):
+            a, b = index(p)
+            mask[np.clip(a[:, None] + dy - r, 0, shape[0] - 1),
+                 np.clip(b[:, None] + dx - r, 0, shape[1] - 1)] = True
+        return mask, stamp
+    fixed = [even(np.asarray(p), spacing / 3) for p in first]
+    shortest = max(3 * spacing, 0.8)
+    for want, least in ((0.98, 0.65), (0.7, 0.5)):       # second pass fills leftovers
+        far, stamp_far = stamper(want * spacing)
+        near, stamp_near = stamper(least * spacing)
+        for p in fixed + [k[0] for k in kept]:
+            stamp_far(p); stamp_near(p)
+        for level in levels:
+            for line in gen.lines(level):
+                if len(line) < 3:
+                    continue
+                closed = bool(np.allclose(line[0], line[-1]))
+                p = np.c_[grid.x0 + (i0 + line[:, 0] * f + 0.5) * grid.c,
+                          grid.y0 + (j0 + line[:, 1] * f + 0.5) * grid.c]
+                p = even(p, spacing / 3)
+                a, b = index(p)
+                inreg = grid.sample(reg.astype(np.uint8), p[:, 0], p[:, 1], 0) > 0
+                free, core = inreg & ~near[a, b], ~far[a, b]
+                if free.all():
+                    runs = [(p, core, closed)]
+                else:
+                    if closed:                           # start the loop at a blocked spot
+                        k = int(np.argmin(free))
+                        p, free, core = (np.r_[v[k:-1], v[:k + 1]] for v in (p, free, core))
+                    e = np.flatnonzero(np.diff(np.r_[0, free.astype(np.int8), 0]))
+                    runs = [(p[x:y], core[x:y], False) for x, y in zip(e[::2], e[1::2])]
+                for q, c, loop in runs:
+                    if len(q) * spacing / 3 >= shortest and c.any():
+                        kept.append((q, loop))
+                        stamp_far(q); stamp_near(q)
+    return kept
+
+
+def even(p, step):
+    """The same line with points at an even distance."""
+    seg = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    n = max(1, math.ceil(seg[-1] / step))
+    s = np.linspace(0, seg[-1], n + 1)
+    return np.c_[np.interp(s, seg, p[:, 0]), np.interp(s, seg, p[:, 1])]
+
+
+def link(pieces, field, grid, spacing):
+    """Order pieces from low to high and join neighbours without lifting."""
+    if not pieces:
+        return []
+    lines = [even(p, min(0.5, max(0.1, len(p) * spacing / 3 / 16))) for p, _ in pieces]
+    loop = [c for _, c in pieces]
+    spots, owner = [], []
+    for n, p in enumerate(lines):
+        ends = p[:-1] if loop[n] else p[[0, -1]]         # a loop can start anywhere
+        spots.append(ends); owner.append(np.full(len(ends), n))
+    spots, owner = np.vstack(spots), np.concatenate(owner)
+    height = grid.sample(np.nan_to_num(field), spots[:, 0], spots[:, 1])
+    left = np.ones(len(spots), bool)
+    chains, pos = [], None
+    while left.any():
+        idx = np.flatnonzero(left)
+        if pos is None:
+            i = idx[np.argmin(height[idx])]
+        else:
+            i = idx[np.argmin(((spots[idx] - pos) ** 2).sum(1))]
+        n = owner[i]
+        p = lines[n]
+        if loop[n]:
+            k = int(np.argmin(((p[:-1] - spots[i]) ** 2).sum(1)))
+            k = (k + 2) % (len(p) - 1)                   # let the seam wander
+            p = np.r_[p[k:-1], p[:k + 1]]
+        elif np.abs(p[-1] - spots[i]).sum() < np.abs(p[0] - spots[i]).sum():
+            p = p[::-1]
+        if pos is not None and math.dist(pos, p[0]) < max(1.2, 2.5 * spacing):
+            chains[-1].append(p)
+        else:
+            chains.append([p])
+        pos = p[-1]
+        left[owner == n] = False
+    return chains
+
+
+def local_widths(grid, reg, chains, gap, spacing):
+    """Line width at every point: the area that is closest to it."""
+    pts = np.vstack([p for ch in chains for p in ch])
+    i, j = (np.clip(np.rint(v).astype(int), 0, m - 1)
+            for v, m in zip(grid.ij(pts[:, 0], pts[:, 1]), (grid.w, grid.h)))
+    ids = np.full(grid.shape, -1)
+    dense = [(even(np.array([a, b]), grid.c), n) for n, (a, b) in enumerate(zip(pts[:-1], pts[1:]))
+             if math.dist(a, b) < 0.6]
+    for q, n in dense:
+        x, y = grid.ij(q[:, 0], q[:, 1])
+        half = len(q) // 2
+        x, y = np.rint(x).astype(int), np.rint(y).astype(int)
+        ids[y[:half + 1], x[:half + 1]] = n
+        ids[y[half:], x[half:]] = n + 1
+    ids[j, i] = np.arange(len(pts))
+    d, near = ndi.distance_transform_edt(ids < 0, return_indices=True)
+    use = reg & (d * grid.c <= spacing)
+    area = np.bincount(ids[near[0][use], near[1][use]], minlength=len(pts)) * grid.c ** 2
+    out, n = [], 0
+    for ch in chains:
+        row = []
+        for p in ch:
+            a = area[n:n + len(p)]
+            n += len(p)
+            seg = np.hypot(*np.diff(p, axis=0).T)
+            own = np.r_[seg, 0] / 2 + np.r_[0, seg] / 2
+            k = min(9, len(p) // 2 * 2 - 1)
+            box = np.ones(max(k, 1))
+            w = np.convolve(a, box, "same") / np.maximum(np.convolve(own, box, "same"), 1e-6)
+            w = np.clip(w, 0.6 * spacing, 1.5 * spacing)
+            row.append((w[1:] + w[:-1]) / 2)
+        out.append(row)
+    return out
+
+
 def contours(grid, dist, level):
     gen = contourpy.contour_generator(z=np.pad(dist, 1))
     out = []
@@ -519,9 +680,9 @@ class Writer:
         self.add(f"G1 E{self.retract:g} F1800")
         self.retracted, self.pos = False, tuple(p)
 
-    def chain(self, chain, zmap, gapmap, spacing, speed):
+    def chain(self, chain, zmap, gapmap, spacing, speed, widths=None):
         first = True
-        for pts in chain:
+        for n, pts in enumerate(chain):
             z = self.g.sample(zmap, pts[:, 0], pts[:, 1])
             self.shown.append((pts, z, spacing, self.kind))
             mid = (pts[1:] + pts[:-1]) / 2
@@ -532,7 +693,7 @@ class Writer:
             else:                    # short hop to the next zigzag line
                 self.add(f"G1 X{pts[0, 0]:.3f} Y{pts[0, 1]:.3f} Z{z[0]:.3f} F{speed * 60:.0f}")
             length = np.hypot(*np.diff(pts, axis=0).T)
-            vol = gap * spacing * length
+            vol = gap * (widths[n] if widths else spacing) * length
             for i in range(len(length)):
                 if length[i] < 1e-4:
                     continue
@@ -732,6 +893,7 @@ def process(lines, opt, log, prep=None, info=None):
     if curved:
         for j in range(skins, 0, -1):
             reg = patch & (nj >= j)
+            wr.kind = CURVED if j == 1 else UNDER
             zmap = Hfill - (j - 1) * lh
             # Near plastic that was not cut, ride a little higher.
             wall = np.where(reg, 0.0, np.where(patch, R, S.M))
@@ -746,8 +908,17 @@ def process(lines, opt, log, prep=None, info=None):
             wr.add(f"; LINE_WIDTH: {line_w}")
             wr.add(f"; LAYER_HEIGHT: {lh:g}")
             d = inside_distance(grid, reg)
-            for ch in contours(grid, d, line_w / 2):
+            border = contours(grid, d, line_w / 2)
+            for ch in border:
                 wr.chain(ch, zmap, gap, line_w, opt["skin_speed"])
+            if j == 1:                   # the one you see: along the layer boundaries
+                area = d > line_w
+                chains = link(follow(grid, S.guide, area, line_w, [p for ch in border for p in ch]),
+                              S.guide, grid, line_w)
+                if chains:
+                    for ch, w in zip(chains, local_widths(grid, area, chains, gap, line_w)):
+                        wr.chain(ch, zmap, gap, line_w, opt["skin_speed"], w)
+                continue
             for ch in raster(grid, d > line_w * 1.4, line_w, math.radians(45 if j % 2 else 135)):
                 wr.chain(ch, zmap, gap, line_w, opt["skin_speed"])
     if iron:
@@ -765,8 +936,8 @@ def process(lines, opt, log, prep=None, info=None):
         wr.add("; FEATURE: Ironing")
         wr.add(f"; LINE_WIDTH: {opt['iron_spacing']:g}")
         wr.add(f"; LAYER_HEIGHT: {lh:g}")
-        for ch in raster(grid, inside_distance(grid, reg) > 0.2, opt["iron_spacing"],
-                         math.radians(0 if curved else 45)):
+        paths = follow(grid, S.guide, inside_distance(grid, reg) > 0.2, opt["iron_spacing"])
+        for ch in link(paths, S.guide, grid, opt["iron_spacing"]):
             wr.chain(ch, zmap, gap, opt["iron_spacing"], opt["iron_speed"])
     if wr.pos is None:
         log("No usable paths. File left alone.")
@@ -896,6 +1067,7 @@ class Planner:
 # ------------------------------------------------------------ preview pictures
 
 COLORS = {NORMAL: ("#b9c0c7", "#838c95"), CURVED: ("#4c8bf5", "#1f5fc4"),
+          UNDER: ("#4c8bf5", "#1f5fc4"),
           IRONED: ("#d9480f", "#d9480f")}
 LOW, STEEP = "#c2255c", "#f2c037"                # why a curved area is left out
 TOP_SIZE, SIDE_SIZE = (640, 300), (640, 250)
@@ -992,10 +1164,9 @@ def top_image(view, seg, info):
     im.paste(Image.fromarray(rgb).resize(size, Image.BILINEAR),
              (round(view.left * q), round(view.under * q)))
     d = ImageDraw.Draw(im)
-    for kind in (CURVED, IRONED):
+    kind = int(seg[:, 8].max())                  # only the last pass, the one you see
+    if kind != NORMAL:
         s = seg[seg[:, 8] == kind]
-        if not len(s):
-            continue
         a = np.stack(view.to_px(s[:, 0], s[:, 1]), 1) * q
         b = np.stack(view.to_px(s[:, 3], s[:, 4]), 1) * q
         for (x0, y0), (x1, y1) in zip(a.tolist(), b.tolist()):
@@ -1122,7 +1293,7 @@ def ask_window(opt, planner):
     ok_button = ttk.Button(left, text="OK")
     ok_button.grid(row=11, column=0, columnspan=2, pady=(14, 0))
 
-    ttk.Label(right, text="From above. Click or drag to move the cut.").grid(row=0, sticky="w")
+    ttk.Label(right, text="From above, with the last visible pass. Click or drag to move the cut.").grid(row=0, sticky="w")
     blank = [tk.PhotoImage(width=w, height=h) for w, h in (TOP_SIZE, SIDE_SIZE)]
     top = tk.Label(right, image=blank[0], bg="white", bd=1, relief="solid")
     top.grid(row=1)
