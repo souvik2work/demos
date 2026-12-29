@@ -38,6 +38,7 @@ section{padding-block:28px 8px}section>.in>*+*{margin-top:24px}section>.in>h2{ma
 .dress{display:grid;--h:min(56vh,580px);grid-template-columns:minmax(58px,200px) minmax(0,calc(var(--h)*.56)) minmax(58px,200px);gap:10px clamp(8px,3vw,40px);justify-content:center;align-items:start}
 .side{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;max-height:var(--h);overflow-y:auto;scrollbar-width:none}
 .side button{border-color:transparent;padding:5px;min-height:0}.side [aria-pressed=true]{border-color:var(--ink)}
+@media(max-width:760px){.dress{grid-template-columns:58px minmax(0,1fr) 58px}}
 .stage{position:relative}#body{display:block;width:100%;height:var(--h);touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}#body image{-webkit-user-drag:none}
 .stage button{position:absolute;border:0;padding:0;width:44px;height:44px;font-size:26px;line-height:1;color:var(--mute)}.stage button:hover{color:var(--ink)}
 .cap{display:flex;flex-wrap:wrap;gap:4px 28px;justify-content:center;min-height:26px}.cap span{display:flex;gap:8px;align-items:center}
