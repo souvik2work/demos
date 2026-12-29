@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>My wardrobe</title>
-<meta name="claude:search" content="A wardrobe manager app, also called a digital closet or outfit planner. Clothes and accessories for men and women hang on a drawn rail and shelf. A person gets outfit suggestions, saves and plans looks, sees by small symbols what is in laundry, needs ironing or repair, and keeps packing and shopping lists. Black on white, quiet and minimal.">
+<meta name="claude:search" content="A wardrobe manager app, also called a digital closet or outfit planner. A person swipes tops and bottoms on a drawn body sketch and taps shoes and accessories at the sides to put them on. For men and women. They get outfit suggestions, saves and plans looks, sees by small symbols what is in laundry, needs ironing or repair, and keeps packing and shopping lists. Black on white, quiet and minimal.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=Instrument+Sans:wght@400..600&display=swap">
 <style>
@@ -34,15 +34,14 @@ section{padding-block:28px 8px}section>.in>*+*{margin-top:24px}section>.in>h2{ma
 .big1{gap:clamp(14px,3vw,24px);font-size:clamp(20px,6.3vw,40px)}.big1 button{padding:0;color:light-dark(#8a8a86,#757572)}.big1 [aria-pressed=true]{text-decoration:none}
 .sf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 24px;align-items:start}.sf details[open]{grid-column:1/-1}
 .pick select{width:auto;min-width:130px}
-.rail{display:flex;justify-content:center;gap:clamp(12px,5vw,64px);margin-top:32px;border-top:2px solid var(--ink)}
-.pc{display:flex;flex-direction:column;justify-content:flex-start;flex:0 1 176px;text-align:center;font-size:14px;line-height:1.3;color:var(--mute);border:0;padding:0;min-height:0}
-.pc:hover{color:var(--ink)}
-.hk{display:block;margin:-5px auto -7px;width:54%;height:auto;color:var(--ink)}
 .art{display:block;width:100%}.art svg,.art img{display:block;width:100%;aspect-ratio:5/6}.art img{object-fit:cover}
-.pc .nm{display:block;margin-top:10px;overflow-wrap:anywhere}
-.shelf{display:flex;justify-content:center;margin-top:28px}.shelf .pc{flex-basis:150px}.shelf .art{border-bottom:1px solid var(--ink);padding:0 14%}
-.gap{border:1px dashed var(--line);aspect-ratio:5/6;display:grid;place-items:center;padding:8px;margin-top:20px}.shelf .gap{margin:0 8px}
-.act{display:flex;gap:28px;justify-content:center;margin-top:36px}.act .go{padding-inline:36px}
+.dress{display:grid;--h:min(56vh,580px);grid-template-columns:minmax(58px,200px) minmax(0,calc(var(--h)*.56)) minmax(58px,200px);gap:10px clamp(8px,3vw,40px);justify-content:center;align-items:start}
+.side{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;max-height:var(--h);overflow-y:auto;scrollbar-width:none}
+.side button{border-color:transparent;padding:5px;min-height:0}.side [aria-pressed=true]{border-color:var(--ink)}
+.stage{position:relative}#body{display:block;width:100%;height:var(--h);touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}#body image{-webkit-user-drag:none}
+.stage button{position:absolute;border:0;padding:0;width:44px;height:44px;font-size:26px;line-height:1;color:var(--mute)}.stage button:hover{color:var(--ink)}
+.cap{display:flex;flex-wrap:wrap;gap:4px 28px;justify-content:center;min-height:26px}.cap span{display:flex;gap:8px;align-items:center}
+.act{display:flex;gap:28px;justify-content:center}.act .go{padding-inline:36px}
 .hint{text-align:center;margin-top:12px}
 .chips{display:flex;gap:10px 20px;flex-wrap:wrap}.chips.t{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.chips.t button{flex:none}
 .flt{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px 24px}
@@ -84,7 +83,8 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 18px;align-conte
 <div class="note" id="msg" role="status"><div class="in">Opening your wardrobe…</div></div>
 <main id="main" hidden>
 <section data-v="today"><div class="in"><div class="row"><h1>Today</h1><div class="pick"><select id="occ" aria-label="Occasion"></select></div></div>
- <div id="fit"></div><div class="act"><button class="go" data-a="wearFit">Wear this</button><button class="txt" data-a="shuffle">Shuffle</button><button class="txt" data-a="saveFit">Save</button></div><p class="mu hint" id="hint"></p>
+ <div class="dress"><div class="side" id="sl" role="group" aria-label="Shoes and layers"></div><div class="stage"><svg id="body" viewBox="0 9 200 426" role="img" aria-label="Your outfit on a body sketch"></svg><button data-a="step" data-id="top" data-n="-1" style="left:0;top:22%" aria-label="Previous top">‹</button><button data-a="step" data-id="top" data-n="1" style="right:0;top:22%" aria-label="Next top">›</button><button data-a="step" data-id="bottom" data-n="-1" style="left:0;top:66%" aria-label="Previous bottom">‹</button><button data-a="step" data-id="bottom" data-n="1" style="right:0;top:66%" aria-label="Next bottom">›</button></div><div class="side" id="sr" role="group" aria-label="Accessories"></div></div>
+ <div class="cap" id="cap" aria-live="polite"></div><div class="act"><button class="go" data-a="wearFit">Wear this</button><button class="txt" data-a="shuffle">Shuffle</button><button class="txt" data-a="saveFit">Save</button></div><p class="mu hint" id="hint">Swipe the top or the bottom. Tap things at the sides to wear them.</p>
  <div id="tnow"></div></div></section>
 <section data-v="wardrobe"><div class="in"><div class="row"><h1 class="seg big1" aria-label="Section"><button data-a="sec" data-id="wardrobe">Clothes</button><button data-a="sec" data-id="accessories">Accessories</button></h1><button data-a="add">Add</button></div>
  <div class="chips t" id="types"></div>
@@ -106,7 +106,7 @@ const OCC=['Casual','Work','Party','Festive','Wedding','Gym','Home'],SEA=['Summe
 // type: [slot, drawing, wears before laundry (0 = never)]
 const T={Shirt:['top','shirt',1],'T-shirt':['top','tee',1],Polo:['top','tee',1],Kurta:['top','kurta',1],Top:['top','tee',1],Blouse:['top','tee',1],Trousers:['bottom','pants',3],Jeans:['bottom','pants',5],Chinos:['bottom','pants',3],Churidar:['bottom','pants',2],Leggings:['bottom','pants',1],Shorts:['bottom','shorts',2],Skirt:['bottom','skirt',2],Dress:['full','dress',1],Saree:['full','saree',2],Lehenga:['full','lehenga',2],'Kurta set':['full','kurta',1],Sherwani:['full','kurta',2],Suit:['full','jacket',4],Jacket:['layer','jacket',6],Blazer:['layer','jacket',5],'Nehru jacket':['layer','vest',5],Sweater:['layer','shirt2',4],Hoodie:['layer','shirt2',3],Shoes:['foot','shoe',0],Sneakers:['foot','shoe',0],Sandals:['foot','sandal',0],Juttis:['foot','shoe',0],Heels:['foot','heel',0],
 Watch:['acc','watch',0],Belt:['acc','belt',0],Bag:['acc','bag',0],Wallet:['acc','wallet',0],Sunglasses:['acc','glasses',0],Cap:['acc','cap',0],Tie:['acc','tie',2],'Pocket square':['acc','square',2],Cufflinks:['acc','cuff',0],Necklace:['acc','necklace',0],Earrings:['acc','earrings',0],Bangles:['acc','bangles',0],Bracelet:['acc','bangles',0],Ring:['acc','ring',0],Anklet:['acc','necklace',0],'Hair clip':['acc','clip',0],Scarf:['acc','scarf',2],Dupatta:['acc','scarf',2],Stole:['acc','scarf',2]};
-const slot=t=>(T[t]||['acc'])[0],isAcc=i=>slot(i.type)=='acc',SN={top:'top',bottom:'bottom',full:'full outfit',layer:'layer',foot:'footwear'};
+const slot=t=>(T[t]||['acc'])[0],isAcc=i=>slot(i.type)=='acc';
 const pad=n=>String(n).padStart(2,'0'),ymd=(d=new Date)=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),dt=s=>new Date(s+'T00:00'),plus=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return ymd(d)},ago=s=>Math.round((dt(ymd())-dt(s))/864e5),nice=s=>/^\d{4}-\d\d-\d\d$/.test(s||'')?dt(s).toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'',rs=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const opt=(a,v)=>a.map(x=>`<option${x==v?' selected':''}>${E(x)}</option>`).join('');
 
@@ -116,15 +116,34 @@ const D={shirt:[SH,'M36 12L42 26L50 19L58 26L64 12M50 20V108','50,34 50,50 50,66
 let uid=0;
 const hex=h=>/^#[0-9a-f]{6}$/i.test(h)?h:'#7a8b90';
 const lum=h=>{h=hex(h);return(.3*parseInt(h.slice(1,3),16)+.59*parseInt(h.slice(3,5),16)+.11*parseInt(h.slice(5),16))/255};
-function art(i){const [p,l,dots]=D[(T[i.type]||[])[1]]||D.bag,c=hex(i.hex),u='g'+ ++uid,k=lum(c)<.32?'#ffffff':'#0b1f25',m=i.pattern,er=' fill-rule="evenodd"',cr=' clip-rule="evenodd"';
+function inner(i,name=(T[i.type]||[])[1]){const [p,l,dots]=D[name]||D.bag,c=hex(i.hex),u='g'+ ++uid,k=lum(c)<.32?'#ffffff':'#0b1f25',m=i.pattern,er=' fill-rule="evenodd"',cr=' clip-rule="evenodd"';
 const pt={Striped:'<path d="M3 0V12"/>',Checked:'<path d="M3 0V12M0 3H12"/>',Printed:'<circle cx="4" cy="4" r="1.7"/><circle cx="10" cy="10" r="1.2"/>',Embroidered:'<path d="M6 2L8 6L6 10L4 6Z"/>'}[m];
-return `<svg viewBox="0 0 100 120" aria-hidden="true"><defs><clipPath id="${u}"><path d="${p}"${cr}/></clipPath>${pt?`<pattern id="${u}p" width="12" height="12" patternUnits="userSpaceOnUse"><g stroke="${k}" stroke-width="1.6" fill="none" opacity=".5">${pt}</g></pattern>`:''}</defs><path d="${p}"${er} fill="${c}"/>${pt?`<path d="${p}"${er} fill="url(#${u}p)"/>`:''}<path clip-path="url(#${u})" d="M56 0H100V120H50Q64 60 56 0Z" fill="#001820" opacity=".14"/><path d="${p}" fill="none" stroke="#7f979d" stroke-width="1"/><path d="${l}" fill="none" stroke="${/^(neck|earr|bang|glas|bag|belt)/.test((T[i.type]||[])[1])?'#8ba3aa':k}" stroke-opacity=".8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>${(dots||'').split(' ').filter(Boolean).map(d=>{const[x,y]=d.split(',');return`<circle cx="${x}" cy="${y}" r="1.8" fill="${dots.includes('26')&&/neck|earr/i.test(i.type)?c:k}" stroke="#7f979d" stroke-width=".4"/>`}).join('')}</svg>`}
+return `<defs><clipPath id="${u}"><path d="${p}"${cr}/></clipPath>${pt?`<pattern id="${u}p" width="12" height="12" patternUnits="userSpaceOnUse"><g stroke="${k}" stroke-width="1.6" fill="none" opacity=".5">${pt}</g></pattern>`:''}</defs><path d="${p}"${er} fill="${c}"/>${pt?`<path d="${p}"${er} fill="url(#${u}p)"/>`:''}<path clip-path="url(#${u})" d="M56 0H100V120H50Q64 60 56 0Z" fill="#001820" opacity=".14"/><path d="${p}" fill="none" stroke="#7f979d" stroke-width="1"/><path d="${l}" fill="none" stroke="${/^(neck|earr|bang|glas|bag|belt)/.test((T[i.type]||[])[1])?'#8ba3aa':k}" stroke-opacity=".8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>${(dots||'').split(' ').filter(Boolean).map(d=>{const[x,y]=d.split(',');return`<circle cx="${x}" cy="${y}" r="1.8" fill="${dots.includes('26')&&/neck|earr/i.test(i.type)?c:k}" stroke="#7f979d" stroke-width=".4"/>`}).join('')}`}
+const art=i=>`<svg viewBox="0 0 100 120" aria-hidden="true">${inner(i)}</svg>`;
+/* on the body (200 x 440): flat drawing name -> [x, y, scale x, scale y] */
+const HALF='M100 62L91 62C91 74 88 78 78 81C66 84 62 90 60 102L54 150L47 200C44 212 42 222 45 230C48 236 53 232 54 222L58 204L66 156L71 118C72 135 77 148 77 160C76 176 69 190 69 208C69 250 76 290 78 312C76 345 82 380 85 408L78 424C78 430 92 430 95 424L95 408C96 370 98 330 98 300L100 222',two=m=>`<g>${m}</g><g transform="matrix(-1 0 0 1 200 0)">${m}</g>`;
+const BODY=two(`<path d="${HALF}Z" fill="var(--soft)"/><path d="${HALF}" fill="none" stroke="var(--mute)" stroke-width="1"/>`)+'<ellipse cx="100" cy="38" rx="17" ry="23" fill="var(--soft)" stroke="var(--mute)"/><path d="M91 64V56M109 64V56" stroke="var(--mute)"/>';
+const POS={shirt:[37.5,49,1.25,1.53],shirt2:[35,49,1.3,1.56],tee:[37.5,48,1.25,1.53],kurta:[30,55,1.4,2.03],pants:[32,139,1.36,2.33],shorts:[37.5,114,1.25,2],skirt:[18.8,137,1.625,1.755],dress:[7.7,64.5,1.85,1.91],saree:[29,40,1.42,3],lehenga:[30,42,1.4,3],jacket:[35,50,1.3,1.53],vest:[27.5,52,1.45,1.5]};
+const put1=(i,n)=>{const[x,y,a,b]=POS[n]||POS.tee;return`<g transform="matrix(${a} 0 0 ${b} ${x} ${y})">${inner(i,n)}</g>`};
+const BOX={top:[50,64,100,156],layer:[46,62,108,162],bottom:[58,154,84,254],full:[34,64,132,336]};
+function onBody(i){const k=slot(i.type),n=(T[i.type]||[])[1];if(/^[\w.-]+$/.test(i.photo||'')&&BOX[k]){const[x,y,w,h]=BOX[k];return`<image href="/_blob/${i.photo}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMin meet"/>`}
+ if(['Suit','Kurta set','Sherwani'].includes(i.type))return put1({...i,pattern:'Plain'},'pants')+put1(i,n);return put1(i,n)}
+function worn(i){const c=hex(i.hex),n=i.type=='Anklet'?'anklet':(T[i.type]||[])[1],a=`fill="${c}" stroke="#7f979d" stroke-width=".8"`,l=`fill="none" stroke="${c}"`;return{
+shoe:two(`<path d="M80 400H97V422C98 433 74 433 76 422Z" ${a}/>`),heel:two(`<path d="M80 412Q88 422 97 412L95 430Q87 437 80 430Z" ${a}/>`),sandal:two(`<path d="M76 428Q86 434 97 428M78 418L95 424M95 414L79 424" ${l} stroke-width="3"/>`),
+watch:`<g transform="rotate(-8 148 202)"><rect x="141" y="198" width="14" height="8" ${a}/><circle cx="148" cy="202" r="6.5" ${a}/><path d="M148 202V198M148 202L151 203" stroke="#0b1f25" fill="none"/></g>`,
+belt:`<rect x="69" y="158" width="62" height="9" ${a}/><rect x="94" y="156.500" width="12" height="12" fill="none" stroke="#c9b27a" stroke-width="2"/>`,
+bag:`<path d="M38 252Q38 226 49 226Q60 226 60 252" ${l} stroke-width="2.500"/><path d="M27 250H71L74 292H24Z" ${a}/>`,wallet:`<rect x="108" y="194" width="17" height="13" ${a}/>`,
+glasses:`<path d="M84 34H98V38Q97 45 91 45Q84 45 84 38ZM102 34H116V38Q116 45 109 45Q103 45 102 38Z" ${a}/><path d="M98 36H102" stroke="#7f979d"/>`,
+cap:`<path d="M82 28Q82 11 100 11Q118 11 118 28L127 32Q104 26 82 30Z" ${a}/>`,tie:`<path d="M95 74H105L103 83L108 140L100 152L92 140L97 83Z" ${a}/>`,square:`<path d="M114 112L118 104L121 109L125 103L127 112Z" ${a}/>`,
+cuff:two(`<circle cx="54" cy="196" r="2.500" ${a}/>`),necklace:`<path d="M89 72Q90 100 100 102Q110 100 111 72" ${l} stroke-width="2.500" stroke-dasharray=".1 3.600" stroke-linecap="round"/><path d="M100 100L105 107L100 115L95 107Z" ${a}/>`,
+earrings:two(`<path d="M82 44V48M78 56Q78 48 82 48Q86 48 86 56Z" ${a}/>`),bangles:`<g ${l} stroke-width="2.200"><path d="M46 196L60 199M45 200L59 203M44 204L58 207"/></g>`,ring:`<circle cx="49" cy="224" r="3" ${l} stroke-width="2"/>`,anklet:`<path d="M83 398Q90 403 97 398" ${l} stroke-width="2.500"/>`,clip:`<path d="M108 20Q115 18 118 28Q111 28 108 20Z" ${a}/>`,
+scarf:`<path d="M84 70C72 80 73 92 73 120L69 256H84L88 116C91 94 109 94 112 116L116 256H131L127 120C127 92 128 80 116 70C109 88 91 88 84 70Z" ${a}/>`}[n]||''}
 const pic=i=>`<span class="art">${/^[\w.-]+$/.test(i.photo||'')?`<img src="/_blob/${i.photo}" alt="" loading="lazy">`:art(i)}</span>`;
-const HK='<svg class="hk" viewBox="0 0 100 46" aria-hidden="true"><path d="M50 26V18Q60 15 58 8Q55 1 48 4Q43 6 44 11M50 26L8 42H92Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+
 
 /* data */
 const S={items:[],looks:[],plans:[],trips:[],shop:[]},ls=(k,v)=>{try{return v===undefined?localStorage['wd-'+k]:localStorage['wd-'+k]=v}catch{}};
-let db,assets,who=ls('who')||'All',type='',week=0,fit={},state='',ready=false,sheet=null,pickd=new Set;
+const sel={top:'',bottom:'',ex:[]};let db,assets,who=ls('who')||'All',type='',week=0,state='',ready=false,sheet=null,pickd=new Set;
 const norm=d=>({...d,wears:Array.isArray(d.wears)?d.wears:[],occasions:Array.isArray(d.occasions)?d.occasions:[],seasons:Array.isArray(d.seasons)?d.seasons:[],items:Array.isArray(d.items)?d.items:[],extras:Array.isArray(d.extras)?d.extras:[],since:+d.since||0,price:+d.price||0,name:String(d.name||'Untitled')});
 const get=id=>S.items.find(i=>i.id==id),mine=x=>who=='All'||!x.who||x.who==who||x.who=='Unisex'||x.who=='All',clean=i=>i.status!='laundry',last=i=>[...i.wears].sort().at(-1),usable=i=>clean(i)&&!i.repair;
 const IRON=['Shirt','Blouse','Kurta','Trousers','Chinos','Churidar','Skirt','Dress','Saree','Kurta set','Dupatta'];
@@ -149,7 +168,7 @@ function hsl(h){h=hex(h);const[r,g,b]=[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)
 const neutral=i=>{const[,d,l]=hsl(i.hex);return d<.2||l<.17||l>.86||i.type=='Jeans'};
 function match(a,b){if(neutral(a)||neutral(b))return 1;const d=Math.abs(hsl(a.hex)[0]-hsl(b.hex)[0]),x=Math.min(d,360-d);return x<35||x>150?2:-2}
 function suggest(){const o=$('occ').value,s=NOW;let g=who;
- const ok=i=>usable(i)&&(!i.seasons.length||i.seasons.includes(s))&&(!i.occasions.length||i.occasions.includes(o));
+ const ok=i=>usable(i)&&(!i.seasons.length||i.seasons.includes(s))&&(o=='Any'||!i.occasions.length||i.occasions.includes(o));
  const pool=S.items.filter(ok);
  if(g=='All'){g=shuffleWho||'Men';if(!pool.some(i=>i.who==g&&!isAcc(i)))g=g=='Men'?'Women':'Men'}
  const P=pool.filter(i=>i.who==g||i.who=='Unisex'),out={};let on=[];
@@ -163,12 +182,26 @@ function suggest(){const o=$('occ').value,s=NOW;let g=who;
  for(const k of['acc1','acc2','acc3'])if(!out[k])set(k,pick(i=>isAcc(i)&&fits(i)));
  fitWho=g;return out}
 let shuffleWho='',fitWho='Men';
-const SEQ=['top','bottom','full','layer'],SHF=['foot','acc1','acc2','acc3'];
-function drawFit(){const need=fit.full?['full']:['top','bottom'],pc=(k,h)=>{const i=get(fit[k]);return i?`<button class="pc" data-a="swap" data-id="${k}" title="Change ${E(i.name)}">${h?HK:''}${pic(i)}<span class="nm">${E(i.name)}</span>${syms(i,['iron','worn'])}</button>`:`<div class="pc"><div class="gap">No clean ${$('occ').value.toLowerCase()} ${SN[k]}</div></div>`};
- $('hint').textContent=(who=='All'?`Picked for ${fitWho.toLowerCase()}. `:'')+'Tap a piece to change it.';
- $('fit').innerHTML=`<div class="rail">${SEQ.filter(k=>fit[k]||need.includes(k)).map(k=>pc(k,1)).join('')}</div><div class="shelf">${SHF.filter(k=>fit[k]||k=='foot').map(k=>pc(k)).join('')}</div>`;
- document.querySelector('[data-a=wearFit]').disabled=!Object.keys(fit).length}
-const refit=()=>{fit=suggest();drawFit()};
+const full=()=>slot(get(sel.top)?.type)=='full',occOk=i=>usable(i)&&mine(i)&&($('occ').value=='Any'||!i.occasions.length||i.occasions.includes($('occ').value))&&(!i.seasons.length||i.seasons.includes(NOW));
+const opts=k=>S.items.filter(i=>(k=='top'?['top','full']:[k]).includes(slot(i.type))&&(occOk(i)||i.id==sel[k]&&usable(i))).sort((a,b)=>(b.at||0)-(a.at||0));
+const near=(L,k,n)=>L[(L.findIndex(i=>i.id==sel[k])+n+L.length)%L.length];
+const layerOf=k=>{const L=opts(k),c=get(sel[k]);return`<g id="g-${k}">${c?onBody(c):''}${L.length>1?`<g transform="translate(-200)">${onBody(near(L,k,-1))}</g><g transform="translate(200)">${onBody(near(L,k,1))}</g>`:''}</g>`};
+function drawFit(){const ex=sel.ex.map(get).filter(Boolean),is=(...k)=>ex.filter(i=>k.includes(slot(i.type))),f=full(),belt=ex.some(i=>i.type=='Belt'),tp=layerOf('top'),bt=f?'':layerOf('bottom'),W=l=>l.map(worn).join('');
+ $('body').innerHTML=BODY+W(is('foot'))+(belt?tp+bt:bt+tp)+is('layer').map(onBody).join('')+W(is('acc'));
+ const side=a=>S.items.filter(i=>a.includes(slot(i.type))&&(occOk(i)||sel.ex.includes(i.id))).sort((x,y)=>slot(x.type)==slot(y.type)?x.type.localeCompare(y.type):slot(x.type)=='foot'?-1:1).map(i=>`<button data-a="don" data-id="${E(i.id)}" aria-pressed="${sel.ex.includes(i.id)}" aria-label="${E(i.name)}" title="${E(i.name)}">${pic(i)}</button>`).join('');
+ for(const[k,a]of[['sl',['foot','layer']],['sr',['acc']]]){const e=$(k),y=e.scrollTop,h=side(a),d=document.activeElement?.closest?.('#'+k+' button')?.dataset.id;e.innerHTML=h;e.scrollTop=y;if(d)e.querySelector(`[data-id="${CSS.escape(d)}"]`)?.focus({preventScroll:true})}
+ document.querySelectorAll('.stage [data-a=step]').forEach(b=>b.hidden=b.dataset.id=='bottom'&&f||opts(b.dataset.id).length<2);
+ const o=$('occ').value,no=k=>`<span>No clean ${o=='Any'?'':o.toLowerCase()+' '}${k}</span>`;
+ $('cap').innerHTML=['top',...(f?[]:['bottom'])].map(k=>{const i=get(sel[k]);return i?`<span>${E(i.name)}${syms(i,['iron','worn'])}</span>`:no(k)}).join('');
+ document.querySelector('[data-a=wearFit]').disabled=!fitIds().length}
+const refit=()=>{const o=suggest();sel.top=o.top||o.full||'';sel.bottom=o.bottom||'';sel.ex=['layer','foot','acc1','acc2','acc3'].map(k=>o[k]).filter(Boolean);if(!sel.bottom)sel.bottom=opts('bottom')[0]?.id||'';drawFit()};
+/* swipe: the garment follows the finger, the body stays */
+let drag=null,busy=0;const calm=matchMedia('(prefers-reduced-motion:reduce)');
+function slide(k,n){if(busy)return;const L=opts(k),g=$('g-'+k);if(!g)return;if(L.length<2)n=0;const nx=n?near(L,k,n).id:sel[k];busy=1;g.style.transition=calm.matches?'none':'transform .22s ease-out';g.style.transform=`translateX(${-200*n}px)`;setTimeout(()=>{busy=0;sel[k]=nx;if(k=='top'&&!sel.bottom)sel.bottom=opts('bottom')[0]?.id||'';drawFit()},calm.matches?0:230)}
+{const B=$('body'),u=()=>B.getScreenCTM().a;
+B.addEventListener('pointerdown',e=>{if(busy||e.button)return;const y=(e.clientY-B.getBoundingClientRect().top)/B.getBoundingClientRect().height*426+9;drag={k:full()||y<185?'top':'bottom',x:e.clientX,t:Date.now(),d:0};B.setPointerCapture(e.pointerId)});
+B.addEventListener('pointermove',e=>{if(!drag)return;drag.d=(e.clientX-drag.x)/u();const g=$('g-'+drag.k);if(g){g.style.transition='none';g.style.transform=`translateX(${drag.d}px)`}});
+const end=()=>{if(!drag)return;const{k,d,t}=drag;drag=null;if(Math.abs(d)>1)slide(k,Math.abs(d)>45||Math.abs(d)>14&&Date.now()-t<250?(d<0?1:-1):0)};B.addEventListener('pointerup',end);B.addEventListener('pointercancel',end)}
 
 /* views */
 const thumbs=ids=>`<span class="th">${ids.map(get).filter(Boolean).map(i=>pic(i)).join('')}</span>`;
@@ -199,7 +232,7 @@ function gaps(){const r=[];for(const w of who=='All'?['Men','Women']:[who]){cons
 const view=()=>{const h=location.hash.slice(1);return h=='accessories'||V[h]?h:'today'};
 function draw(){if(!ready)return;const v=view(),k=v=='accessories'?'wardrobe':v;document.querySelectorAll('[data-v]').forEach(e=>e.hidden=e.dataset.v!=k);document.querySelectorAll('nav a').forEach(a=>a.hash=='#'+k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  $('who').innerHTML=['All','Men','Women'].map(w=>`<button data-a="who" data-id="${w}" aria-pressed="${w==who}">${w}</button>`).join('');$('samp').hidden=!S.items.some(i=>i.sample);
- if(k=='today'){const F=Object.values(fit).map(get);if(!F.length||F.some(i=>!i||!usable(i)))refit();else drawFit()}V[k]()}
+ if(k=='today'){const F=[sel.top,...sel.ex,sel.bottom].filter(Boolean).map(get);if(!sel.top||F.some(i=>!i||!usable(i)))refit();else if(!drag&&!busy)drawFit()}V[k]()}
 
 /* sheets */
 const dlg=$('dlg'),TO=$('toast'),paint=h=>{dlg.innerHTML=h;dlg.append(TO)},head=(t)=>`<div class="dh"><h2 id="dt">${E(t)}</h2><button class="txt" data-a="close">Close</button></div>`,F=(l,x)=>`<label class="f">${l}${x}</label>`,cks=(l,n,a,v)=>`<fieldset class="ck"><legend>${l}</legend>${a.map(x=>`<label><input type="checkbox" id="${n}-${x}" name="${n}" value="${x}"${v.includes(x)?' checked':''}>${x}</label>`).join('')}</fieldset>`,cv=n=>[...dlg.querySelectorAll(`[name=${n}]:checked`)].map(e=>e.value),val=i=>$(i).value.trim();
@@ -207,7 +240,7 @@ const defWho=()=>who=='All'?'Men':who;let photoFile=null;
 const SHT={
 item(id){const i=get(id);if(!i)return;const n=i.wears.length;return head(i.name)+`<div class="db"><div class="big">${pic(i)}<dl>${[['Colour',i.colour],['Pattern',i.pattern=='Plain'?'':i.pattern],['Fabric',i.fabric],['Occasion',i.occasions.join(', ')],['Season',i.seasons.length==3?'':i.seasons.join(', ')],['Brand',i.brand],['Size',i.size],['Price',i.price?rs(i.price):''],['Bought',nice(i.bought)],['Worn',n?`${n} ${n==1?'time':'times'}, last ${nice(last(i))}`:'Not yet'],['Per wear',i.price&&n?rs(i.price/n):''],['Since wash',ST.worn[0](i)?`${i.since} ${i.since==1?'day':'days'}`:''],['Notes',i.notes]].filter(x=>x[1]).map(([a,b])=>`<dt>${a}</dt><dd>${E(b)}</dd>`).join('')}</dl></div><div class="chips tg">${[['laundry',!clean(i)],['iron',i.iron&&clean(i)],['repair',!!i.repair]].map(([k,v])=>`<button data-a="flag" data-id="${E(id)}" data-k="${k}" aria-pressed="${!!v}">${ico(k)}${ST[k][1]}</button>`).join('')}</div><div class="chips"><button class="go" data-a="wear1" data-id="${E(id)}">Worn today</button><button class="txt" data-a="edit" data-id="${E(id)}">Edit</button></div></div>`},
 edit(id){const i=get(id)||norm({name:'',type:view()=='accessories'?'Watch':'Shirt',who:defWho(),hex:'#2f6f9f',seasons:SEA,occasions:['Casual']}),ks=Object.keys(T);photoFile=null;return head(id?'Edit item':'Add item')+`<form class="db" id="ef" data-id="${E(id||'')}">${F('Name',`<input id="e-name" required value="${id?E(i.name):''}" placeholder="Blue linen shirt">`)}<div class="two">${F('Type',`<select id="e-type"><optgroup label="Clothes">${opt(ks.filter(k=>slot(k)!='acc'),i.type)}</optgroup><optgroup label="Accessories">${opt(ks.filter(k=>slot(k)=='acc'),i.type)}</optgroup></select>`)}${F('For',`<select id="e-who">${WHO.map(w=>`<option value="${w}"${w==i.who?' selected':''}>${w=='Unisex'?'Both':w}</option>`).join('')}</select>`)}${F('Colour name',`<input id="e-colour" value="${E(i.colour)}">`)}${F('Colour',`<input type="color" id="e-hex" value="${hex(i.hex)}">`)}</div>${cks('Occasion','eo',OCC,i.occasions)}${assets?F(i.photo?'Change photo':'Photo',`<input id="e-photo" type="file" accept="image/*">`):''}<details><summary>More details</summary>${cks('Season','es',SEA,i.seasons)}<div class="two">${F('Pattern',`<select id="e-pattern">${opt(PAT,i.pattern)}</select>`)}${F('Fabric',`<input id="e-fabric" value="${E(i.fabric)}">`)}${F('Brand',`<input id="e-brand" value="${E(i.brand)}">`)}${F('Size',`<input id="e-size" value="${E(i.size)}">`)}${F('Price ₹',`<input id="e-price" type="number" min="0" value="${i.price||''}">`)}${F('Bought on',`<input id="e-bought" type="date" value="${E(i.bought)}">`)}</div>${F('Notes',`<textarea id="e-notes" rows="2">${E(i.notes)}</textarea>`)}</details><div class="row"><button class="go">Save</button>${id?`<button type="button" class="txt" data-a="delItem" data-id="${E(id)}">Delete</button>`:''}</div></form>`},
-look(id,pre){const l=S.looks.find(x=>x.id==id)||{name:'',occasion:$('occ').value,who:defWho(),items:pre||[]};pickd=new Set(l.items);return head(id?'Edit look':'Build a look')+`<form class="db" id="lf" data-id="${E(id||'')}">${F('Name',`<input id="l-name" required value="${E(l.name)}" placeholder="Monday office">`)}<div class="two">${F('Occasion',`<select id="l-occ">${opt(OCC,l.occasion)}</select>`)}${F('For',`<select id="l-who">${opt(['Men','Women'],l.who)}</select>`)}</div><div class="row"><button class="go">Save</button>${id?`<button type="button" class="txt" data-a="delLook" data-id="${E(id)}">Delete</button>`:''}</div><div id="pk"></div></form>`},
+look(id,pre){const l=S.looks.find(x=>x.id==id)||{name:'',occasion:$('occ').value=='Any'?'Casual':$('occ').value,who:who=='All'?fitWho:who,items:pre||[]};pickd=new Set(l.items);return head(id?'Edit look':'Build a look')+`<form class="db" id="lf" data-id="${E(id||'')}">${F('Name',`<input id="l-name" required value="${E(l.name)}" placeholder="Monday office">`)}<div class="two">${F('Occasion',`<select id="l-occ">${opt(OCC,l.occasion)}</select>`)}${F('For',`<select id="l-who">${opt(['Men','Women'],l.who)}</select>`)}</div><div class="row"><button class="go">Save</button>${id?`<button type="button" class="txt" data-a="delLook" data-id="${E(id)}">Delete</button>`:''}</div><div id="pk"></div></form>`},
 plan(date){const L=S.looks.filter(mine);return head('Plan '+nice(date))+`<div class="db">${L.map(l=>`<div class="ln"><span>${E(l.name)}${thumbs(l.items)}</span><button data-a="setPlan" data-id="${E(l.id)}" data-d="${E(date)}">Pick</button></div>`).join('')||'<p>No saved looks yet. Build one first.</p>'}<div><button data-a="newLook">New look</button></div></div>`},
 planned(id){const p=S.plans.find(x=>x.id==id);if(!p)return;return head(p.name)+`<div class="db"><p>${nice(p.date)}${p.worn?', worn':''}</p><div class="grid">${p.items.map(get).filter(Boolean).map(i=>card(i)).join('')}</div><div class="chips">${!p.worn&&p.date<=ymd()?`<button class="go" data-a="wearPlan" data-id="${E(id)}">Mark worn</button>`:''}<button data-a="delPlan" data-id="${E(id)}">Remove plan</button></div></div>`},
 newtrip(){const d=plus(ymd(),7);return head('New trip')+`<form class="db" id="tf">${F('Trip name',`<input id="t-name" required placeholder="Goa weekend">`)}<div class="two">${F('From',`<input id="t-from" type="date" required value="${d}">`)}${F('To',`<input id="t-to" type="date" required value="${plus(d,2)}">`)}${F('For',`<select id="t-who">${opt(['Men','Women'],defWho())}</select>`)}${F('Season there',`<select id="t-sea">${opt(SEA,NOW)}</select>`)}</div>${cks('Occasions','to',OCC,['Casual'])}<button class="go">Make packing list</button></form>`},
@@ -220,13 +253,14 @@ dlg.addEventListener('click',e=>{if(e.target==dlg)dlg.close()});
 
 /* photo: shrink, then store as an asset */
 async function upload(f){const b=await createImageBitmap(f,{imageOrientation:'from-image'}),k=Math.min(1,1000/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*k;c.height=b.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);const o=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));return(await assets.upload(o)).id}
-const fitIds=()=>[...new Set(Object.values(fit))];
+const fitIds=()=>[...new Set([sel.top,full()?'':sel.bottom,...sel.ex])].filter(get);
 let armed=0;
 const A={
-who(w){who=w;ls('who',w);fit={};draw()},sec(v){type=state='';location.hash=v},type(t){type=t;draw()},wk(n){week=+n?week+ +n:0;draw()},close(){dlg.close()},
+who(w){who=w;ls('who',w);sel.top='';draw()},sec(v){type=state='';location.hash=v},type(t){type=t;draw()},wk(n){week=+n?week+ +n:0;draw()},close(){dlg.close()},
 shuffle(){if(who=='All')shuffleWho=fitWho=='Men'?'Women':'Men';refit()},
 state(k){state=state==k?'':k;draw()},
-swap(k){const c=get(fit[k]);if(!c)return;const used=fitIds(),o=$('occ').value,s=NOW,L=S.items.filter(i=>usable(i)&&(i.id==c.id||slot(c.type)!='acc'||!used.some(u=>u!=c.id&&get(u)?.type==i.type))&&(i.who==fitWho||i.who=='Unisex')&&slot(i.type)==slot(c.type)&&(i.id==c.id||!used.includes(i.id))&&(!i.occasions.length||i.occasions.includes(o))&&(!i.seasons.length||i.seasons.includes(s)));if(L.length<2)return toast('No other clean option for this');fit[k]=L[(L.indexOf(c)+1)%L.length].id;drawFit()},
+step(k,b){slide(k,+b.dataset.n)},
+don(id){const i=get(id),k=slot(i.type);sel.ex=sel.ex.includes(id)?sel.ex.filter(x=>x!=id):[...sel.ex.filter(x=>{const o=get(x);return o&&(k=='acc'?o.type!=i.type:slot(o.type)!=k)}),id];drawFit()},
 async wearFit(){const u=await wear(fitIds());if(u)toast('Logged for today',u)},
 saveFit(){open('look',null,fitIds())},newLook(){open('look')},editLook(i){open('look',i)},
 add(){open('edit')},item(i){open('item',i)},edit(i){open('edit',i)},
@@ -265,12 +299,12 @@ addEventListener('hashchange',()=>{draw();scrollTo(0,0)});
 
 /* start */
 const sv=(k,a,d)=>a.includes(ls(k))?ls(k):d;
-$('occ').innerHTML=opt(OCC,sv('occ',OCC,'Casual'));
+$('occ').innerHTML=opt(['Any',...OCC],sv('occ',['Any',...OCC],'Casual')).replace('>Any<',' value="Any">Any occasion<');
 $('fo').innerHTML='<option value="">Any occasion</option>'+opt(OCC);$('fs').innerHTML='<option value="">Any season</option>'+opt(SEA);
 const say=t=>{$('msg').hidden=!t;$('msg').firstElementChild.textContent=t};
 const hot=window.claude?.hot;let back=null;
-hot?.snapshot?.(()=>({who,sheet,pickd:[...pickd],v:[...document.querySelectorAll('#q,#fo,#fs,#so,#sx,#sp,#dlg [id]')].filter(e=>e.id&&'value'in e&&e.type!='file'&&e.tagName!='BUTTON').map(e=>[e.id,e.type=='checkbox'?e.checked:e.value])}));
-function restore(){if(!back)return;const b=back;back=null;if(b.who)who=b.who;if(b.sheet)open(b.sheet.k,b.sheet.a,b.sheet.b);if(b.sheet?.k=='look'){pickd=new Set(b.pickd);fill()}for(const[i,v]of b.v||[]){const e=$(i);if(e)e.type=='checkbox'?e.checked=v:e.value=v}}
+hot?.snapshot?.(()=>({who,sheet,sel,pickd:[...pickd],v:[...document.querySelectorAll('#q,#fo,#fs,#so,#sx,#sp,#dlg [id]')].filter(e=>e.id&&'value'in e&&e.type!='file'&&e.tagName!='BUTTON').map(e=>[e.id,e.type=='checkbox'?e.checked:e.value])}));
+function restore(){if(!back)return;const b=back;back=null;if(b.who)who=b.who;if(b.sel?.top)Object.assign(sel,b.sel);if(b.sheet)open(b.sheet.k,b.sheet.a,b.sheet.b);if(b.sheet?.k=='look'){pickd=new Set(b.pickd);fill()}for(const[i,v]of b.v||[]){const e=$(i);if(e)e.type=='checkbox'?e.checked=v:e.value=v}}
 async function start(d){if(d?.v)back=d;db=await window.claude?.use?.('db');if(!db)return say('The wardrobe cannot open here. Open this page on claude.ai while signed in.');
  window.claude.use('assets').then(a=>assets=a).catch(()=>{});
  const tm=setTimeout(()=>say('Still trying to reach your wardrobe. Check the connection.'),10000),seen=new Set;let q;

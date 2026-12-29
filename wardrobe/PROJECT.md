@@ -1,6 +1,6 @@
 # Wardrobe app
 
-Status: **web app V03 live (private), waiting for clothes photos** | Updated: 2026-12-29
+Status: **web app V04 live (private), waiting for clothes photos** | Updated: 2026-12-29
 
 ## Decided
 | Topic | Decision |
@@ -28,7 +28,7 @@ Status: **web app V03 live (private), waiting for clothes photos** | Updated: 20
 
 ## Look
 - Chic and minimal: black on white, serif titles, thin lines
-- Tap a piece on Today to change it
+- Today: a body sketch. Swipe the top or the bottom to change it. Shoes, layers and accessories sit at the sides, tap to put on or take off
 
 ## Symbols on each piece
 | Symbol | Means | Set by |
@@ -79,3 +79,10 @@ Phases 1 to 5 done in V01. Phase 6 not started.
   - Added symbols on each piece: laundry, ironing, days worn, repair, unused
   - Cost per wear stays on each item's page
   - Fixed: undo message vanished when an item sheet refreshed
+- 2026-12-29: V04 (V03 kept in `versions/index_V03.html`)
+  - Today shows the outfit on a generic body sketch (`HALF`, `POS` and `worn` in `index.html` place each type)
+  - Swipe or use arrows for top and bottom. Dresses, sarees and sets are in the top row and hide the bottom
+  - Tap shoes, layers and accessories at the sides. One of each type at a time
+  - A belt tucks the top in
+  - Added "Any occasion"
+  - Later idea: real photo of the owner in place of the sketch. Clothes photos need cut-out backgrounds to sit well on the body
