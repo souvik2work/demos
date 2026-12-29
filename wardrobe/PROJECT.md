@@ -1,6 +1,6 @@
 # Wardrobe app
 
-Status: **web app V02 live (private), waiting for clothes photos** | Updated: 2026-12-29
+Status: **web app V03 live (private), waiting for clothes photos** | Updated: 2026-12-29
 
 ## Decided
 | Topic | Decision |
@@ -20,15 +20,26 @@ Status: **web app V02 live (private), waiting for clothes photos** | Updated: 20
 ## Data (database collections)
 | Collection | Holds |
 |---|---|
-| `items` | name, type, who (Men / Women / Unisex), colour, hex, pattern, fabric, occasions[], seasons[], brand, size, price, bought, notes, photo (asset id), wears[] (dates), since (wears since wash), status (clean / laundry), at, sample |
+| `items` | name, type, who (Men / Women / Unisex), colour, hex, pattern, fabric, occasions[], seasons[], brand, size, price, bought, notes, photo (asset id), wears[] (dates), since (wears since wash), status (clean / laundry), iron, repair, at (milliseconds, used for "unused"), sample |
 | `looks` | name, occasion, who, items[] |
 | `plans` | date, name, who, items[], worn |
 | `trips` | name, from, to, who, items[{id, packed}], extras[{name, packed}] |
 | `shop` | name, price, done, at |
 
 ## Look
-- Chic and minimal: black on white, serif titles, thin lines, no colour except the "In laundry" note
+- Chic and minimal: black on white, serif titles, thin lines
 - Tap a piece on Today to change it
+
+## Symbols on each piece
+| Symbol | Means | Set by |
+|---|---|---|
+| Wash tub | In laundry | Auto after enough wears, or by hand |
+| Iron | Needs ironing | Auto after washing (shirts, kurtas, trousers, sarees, dresses...), or by hand |
+| Number in circle | Days worn since last wash | Auto |
+| Needle | Needs repair, never suggested | By hand |
+| Clock | Not worn in 60 days | Auto |
+
+Tapping a symbol above the wardrobe grid filters by it.
 
 ## Behaviour
 - Wears before laundry: shirts and tops 1, trousers 3, jeans 5, jackets 5 to 6. Shoes and most accessories never
@@ -63,3 +74,8 @@ Phases 1 to 5 done in V01. Phase 6 not started.
   - Removed: season picker and Keep button on Today, sample banner, summary figures, cost bars, item counts, wear counts on cards
   - Tucked away: filters, extra item fields, wardrobe gaps
   - Fixed: Looks page opened half-scrolled
+- 2026-12-29: V03 (V02 kept in `versions/index_V02.html`)
+  - Removed the Wear section
+  - Added symbols on each piece: laundry, ironing, days worn, repair, unused
+  - Cost per wear stays on each item's page
+  - Fixed: undo message vanished when an item sheet refreshed
