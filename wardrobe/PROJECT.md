@@ -1,6 +1,6 @@
 # Wardrobe app
 
-Status: **planning, waiting for go-ahead** | Updated: 2026-12-29
+Status: **web app V01 live (private), waiting for clothes photos** | Updated: 2026-12-29
 
 ## Decided
 | Topic | Decision |
@@ -9,11 +9,28 @@ Status: **planning, waiting for go-ahead** | Updated: 2026-12-29
 | Adding clothes | Owner sends photos in chat. Claude tags them and updates the library |
 | Features | Outfit builder, outfit suggestions, wear + laundry log, packing + shopping lists |
 | Excel | Not wanted |
+| People | Men and Women, plus items for both. Filter at the top |
+| Accessories | Own section inside Wardrobe, for men and women |
+| Hosting | Private claude.ai page (slug `e6d0fd5d-b97c-4a81-a1a6-98a2042b880d`) with its own database and photo storage. This repo is public: code only, no clothes photos or wardrobe data |
 
 ## Open
-| Topic | Proposal |
+- Real clothes photos, then clear the samples
+- Go-ahead for Android + iOS once web is final
+
+## Data (database collections)
+| Collection | Holds |
 |---|---|
-| Hosting | Private claude.ai page with its own database and photo storage. This repo is public, so no clothes photos or wardrobe data go in it |
+| `items` | name, type, who (Men / Women / Unisex), colour, hex, pattern, fabric, occasions[], seasons[], brand, size, price, bought, notes, photo (asset id), wears[] (dates), since (wears since wash), status (clean / laundry), at, sample |
+| `looks` | name, occasion, who, items[] |
+| `plans` | date, name, who, items[], worn |
+| `trips` | name, from, to, who, items[{id, packed}], extras[{name, packed}] |
+| `shop` | name, price, done, at |
+
+## Behaviour
+- Wears before laundry: shirts and tops 1, trousers 3, jeans 5, jackets 5 to 6. Shoes and most accessories never
+- Suggestions use clean items only, match occasion + season + colour, prefer items not worn lately
+- Season defaults: Mar to May summer, Jun to Sep monsoon, Oct to Feb winter
+- Item types live in `T` in `index.html`
 
 ## Item fields
 - Seen from photo: type, colour, pattern, fabric (guess), sleeve/fit, season, occasion
@@ -21,6 +38,8 @@ Status: **planning, waiting for go-ahead** | Updated: 2026-12-29
 - App tracks: clean / worn / in laundry, wear count, last worn
 
 ## Build phases
+Phases 1 to 5 done in V01. Phase 6 not started.
+
 1. Library: browse, filter, search, item page, edit tags
 2. Wear + laundry log, cost per wear, unused clothes
 3. Outfit builder + calendar
@@ -34,3 +53,4 @@ Status: **planning, waiting for go-ahead** | Updated: 2026-12-29
 
 ## Change log
 - 2026-12-29: Project started, requirements captured
+- 2026-12-29: V01 built: phases 1 to 5, Accessories section, Men / Women filter, 28 sample items
