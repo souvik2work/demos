@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Home Grid</string>
+    <string name="widget_name">Home Grid</string>
+    <string name="widget_description">Your devices, in your own groups</string>
+    <color name="launcher_ground">#17483A</color>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
