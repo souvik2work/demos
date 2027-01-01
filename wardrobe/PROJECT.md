@@ -17,6 +17,13 @@ Status: **web app V04 live (private), waiting for clothes photos** | Updated: 20
 - Real clothes photos, then clear the samples
 - Go-ahead for Android + iOS once web is final
 
+## NFC tags (chosen, not built yet)
+- Sew-in PPS laundry buttons with NTAG213 chip, 15 mm, one per piece. Not paper or PVC stickers
+- Wash: fine up to the tag's rating. Iron: go around the button, never on it
+- Plan: each tag holds a private app link with a tag number (like `#tag-01`). Phone tap opens that piece, then one tap for Worn or Laundry. App maps tag number to item
+- To test first: does a phone tap open the right piece in the claude.ai page
+- RFID basket reader: not chosen. Needs own backend
+
 ## Data (database collections)
 | Collection | Holds |
 |---|---|
@@ -86,3 +93,4 @@ Phases 1 to 5 done in V01. Phase 6 not started.
   - A belt tucks the top in
   - Added "Any occasion"
   - Later idea: real photo of the owner in place of the sketch. Clothes photos need cut-out backgrounds to sit well on the body
+- 2027-01-01: Chose NFC tags for quicker wear and laundry logging. App support not built yet
